@@ -70,7 +70,7 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
 - [x] 1.2 Workspace lints; public items documented; module folders; crate READMEs.
 - [x] 1.3 `abar-gui-ui`: the renderer, icons and colors, on plain values. Done when the
       282 outputs are identical.
-- [ ] 1.4 `abar-wayland`: the surfaces, popups and their events. Done when the live
+- [x] 1.4 `abar-wayland`: the surfaces, popups and their events. Done when the live
       screens and commands are identical.
 - [ ] 1.5 abar: the loop with its ports, `screens/bar` as state + view model + view, the
       start-up. Done when the live screens and commands are identical.
@@ -87,3 +87,9 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
   markup, icons, shapes), `molecules/` (the bar's pills, a popup's rows) and a `testing`
   feature; libabar's `render` turns the model into its values (until 1.5). 282 render
   outputs and the 36 live ones identical; 19 new tests (166 in all).
+- 1.4: `abar-wayland` (`Shell`: bars, popups, events; the scroll accumulator); the loop
+  in abar's `app/bar`, with the layout, hit-testing, painting and the tray's icons moved
+  from libabar into `app/`; libabar's `tasks` (the modules' start-up, signals),
+  `apply_update` and `TrayLayout`; libabar has no workspace or Wayland dependency left.
+  The 36 live outputs, the 282 render outputs and five start-up failures identical; 14
+  new tests (180 in all).

@@ -1,7 +1,7 @@
-use crate::layout::compute_bar;
-use crate::model::{BarColors, BarLayout, BarSpec, BarStyle, Island, Segment};
-use crate::render::{FontContext, paint_bar, paint_computed};
+use crate::app::layout::compute_bar;
+use crate::app::paint::{FontContext, paint_bar, paint_computed};
 use abar_gui_ui::IconCache;
+use libabar::model::{BarColors, BarLayout, BarSpec, BarStyle, Island, Segment};
 
 fn test_spec(layout: BarLayout) -> BarSpec {
     BarSpec::new(
@@ -144,8 +144,8 @@ fn markup_foreground_reaches_pixels() {
 fn the_model_becomes_the_design_system_s_values() {
     use abar_gui_ui::Shows;
 
-    use crate::model::DisplayMode;
-    use crate::render::{look, palette, pills};
+    use crate::app::paint::{look, palette, pills};
+    use libabar::model::DisplayMode;
 
     let mut spec = test_spec(BarLayout {
         left: vec![Island {

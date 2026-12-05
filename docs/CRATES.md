@@ -23,7 +23,7 @@ flowchart TD
         abar_gui_ui[abar-gui-ui]
     end
     subgraph l2 [Platform: the Wayland connection]
-        abar_wayland[abar-wayland: planned]
+        abar_wayland[abar-wayland]
     end
     subgraph l3 [Domain and use cases]
         libabar[libabar]
@@ -62,8 +62,8 @@ flowchart TD
 
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
-| `libabar` | Domain and use cases | The bar's model and its modules (clock, workspaces, window, keyboard, tray, mpris), running and spawning commands; headless | Wayland, drawing |
-| `abar-wayland` (planned) | Platform (Wayland) | The Wayland connection: layer-shell surfaces, buffers, outputs and scaling, pointer and keyboard input as plain events (today `libabar/src/wayland`, `input/`) | the bar's model, the look |
+| `libabar` | Domain and use cases | The bar's model and its modules (clock, workspaces, window, keyboard, tray, mpris), their tasks and updates applied to the bar, running and spawning commands; headless | Wayland, drawing |
+| `abar-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surfaces, buffers, outputs and scaling, popups, pointer and keyboard input as plain events | the bar's model, the look |
 | `abar-gui-ui` | Design system | The look, from plain values: colors, the font's size and spacing, text and markup, icons, shapes, a bar of pills, a popup's rows | domain types, the Wayland connection |
 | `abar` | Frontend | The binary: cli, config, settings, logger, the loop wiring the three crates, the bar's screen (state, view model, view: layout and hit-testing) and its module widgets | the bar's rules, protocol code |
 

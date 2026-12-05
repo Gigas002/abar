@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Deserialize;
 
+use crate::model::{BarLayout, DisplayMode};
+
 /// Newline-delimited JSON record emitted by an exec script to update a module.
 ///
 /// Unknown fields are silently ignored so scripts can include extra metadata.
@@ -182,6 +184,48 @@ pub fn truncate_title(title: &str, max_length: usize) -> String {
     } else {
         truncated
     }
+}
+
+/// Stores `update` in the segment of its module; `false` when nothing visible changed (or
+/// no segment shows that module). `has_icon` says whether an icon can be drawn: a script's
+/// `icon` is shown when it can, and only the text otherwise.
+pub fn apply_update(
+    layout: &mut BarLayout,
+    update: ModuleUpdate,
+    mut has_icon: impl FnMut(&str) -> bool,
+) -> bool {
+    let found = layout
+        .left
+        .iter_mut()
+        .chain(layout.center.iter_mut())
+        .chain(layout.right.iter_mut())
+        .flat_map(|island| island.segments.iter_mut())
+        .find(|seg| seg.module_id == update.module_id);
+
+    let Some(seg) = found else {
+        return false;
+    };
+    // A script's `icon` is shown when it can be found; otherwise only the text.
+    let icon = update.icon.filter(|name| has_icon(name));
+    let mode = match (&icon, update.text.is_empty()) {
+        (None, _) => DisplayMode::TextOnly,
+        (Some(_), true) => DisplayMode::IconOnly,
+        (Some(_), false) => DisplayMode::IconText,
+    };
+    if seg.label == update.text
+        && seg.use_markup == update.use_markup
+        && seg.icon_name == icon
+        && seg.display_mode == mode
+        && seg.tooltip == update.tooltip
+    {
+        return false;
+    }
+    seg.tooltip = update.tooltip;
+    seg.label = update.text;
+    seg.use_markup = update.use_markup;
+    seg.icon_name = icon;
+    seg.display_mode = mode;
+    true
 }
 
 /// Per-module runtime configuration passed into the Wayland run loop.

@@ -97,3 +97,30 @@ model turns the bar into pills. **Alternatives**: the design system depends on l
 (and later abar) turn it on in `[dev-dependencies]` only. **Why**: tests that find icons in
 a theme need real PNG files, and the encoder is vello_cpu, which only the design system may
 use. **Alternatives**: committed PNG fixtures (one per size the tests need).
+
+### abar-wayland hands out events and takes images
+
+**Decision**: the platform crate's `Shell` connects, dispatches the protocol into plain
+`Event`s (a bar configured, rescaled or gone; the pointer entering, leaving, moving, a
+button, wheel notches; Esc; a popup configured or dismissed), waits on the connection and
+the descriptors it is given, and takes requests: show an `Image` on a bar, open a popup
+(tooltip or menu) under an anchor, show or close it, take a bar down. It acknowledges
+configures itself, holds the serial a menu's grab needs, and keeps the protocol's debug
+logs. Everything the bar decides (hover, press, tooltips, menus, what a click runs) is in
+the frontend. **Why**: CRATES.md gives the platform no workspace dependency, so it cannot
+name a segment; events and images keep it testable by the frontend's fakes in step 1.5.
+**Alternatives**: callbacks into the frontend from the dispatch handlers (the frontend's
+state would live inside the platform's dispatch loop).
+
+### libabar keeps the modules' start-up and updates
+
+**Decision**: libabar's `tasks::start` spawns the modules' scripts, the clock and the
+quit-on-signal task (stopping the scripts when dropped); `modules::apply_update` and the
+tray's `TrayLayout::apply` apply an update to the bar's layout, asking the frontend
+through a closure whether an icon can be drawn. The layout, hit-testing, painting and the
+tray's icon choice move to abar, which owns `abar-gui-ui`. `paint_bar` (layout and paint
+with a font of its own) is kept for abar's tests only. **Why**: these are rules of the bar,
+headless, which a second frontend would share; the icon lookup needs the design system,
+which libabar may not use. **Cost**: libabar's public API loses `run_bar`, `layout`,
+`hit_test`, `render` and `wayland` (a breaking change for the published crate, in the
+CHANGELOG).

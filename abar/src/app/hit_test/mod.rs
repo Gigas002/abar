@@ -1,4 +1,4 @@
-use crate::layout::{ComputedBar, PlacedSegment};
+use crate::app::layout::{ComputedBar, PlacedSegment};
 
 fn point_in_rect(x: f64, y: f64, rx: f64, ry: f64, rw: f64, rh: f64) -> bool {
     x >= rx && x < rx + rw && y >= ry && y < ry + rh

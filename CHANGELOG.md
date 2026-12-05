@@ -29,6 +29,7 @@
 ### Changed
 
 - The renderer, the icons and the colors moved from `libabar` into a new crate, `abar-gui-ui`, which draws from plain values (`Palette`, `Look`, `Pill`); the bar and its popups look the same. Its debug logs name it (`abar_gui_ui`).
+- The Wayland connection moved from `libabar` into a new crate, `abar-wayland`, and the loop, the layout and the painting into the `abar` binary; `libabar` is headless and no longer exports `run_bar`, `layout`, `hit_test`, `render` or `wayland`. It gains `tasks` (the modules' start-up), `modules::apply_update` and the tray's `TrayLayout`. The bar behaves the same; its Wayland debug logs name `abar_wayland`, the others `abar::app`.
 - A config or theme with a syntax or type error, or a `--config`/`--theme`
   file that does not exist, now stops abar with the location of the problem
   instead of silently using the defaults. `font_size` must be in (0, 512].

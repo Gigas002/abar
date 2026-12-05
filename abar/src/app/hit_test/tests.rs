@@ -1,5 +1,5 @@
-use crate::layout::{ComputedBar, PlacedIsland, PlacedSegment};
-use crate::model::{DisplayMode, SegmentEvents};
+use crate::app::layout::{ComputedBar, PlacedIsland, PlacedSegment};
+use libabar::model::{DisplayMode, SegmentEvents};
 
 use super::hit_test;
 

@@ -1,5 +1,5 @@
 [workspace]
-members = ["libabar", "abar-gui-ui", "abar"]
+members = ["libabar", "abar-gui-ui", "abar-wayland", "abar"]
 resolver = "3"
 
 [workspace.package]

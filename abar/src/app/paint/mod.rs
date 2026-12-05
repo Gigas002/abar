@@ -1,19 +1,17 @@
 //! The bar and its popups painted by `abar-gui-ui`, from the bar's model: the model's
-//! colors, spacing and placed islands become the design system's plain values. Moves to
-//! abar with the loop (docs/PLAN.md).
+//! colors, spacing and placed islands become the design system's plain values.
 
-use abar_gui_ui::{IconCache, Look, Palette, Pill, PillSegment, Shows};
+use crate::app::layout::ComputedBar;
+use abar_gui_ui::{IconCache, Look, Palette, Pill, PillSegment, RenderError, Shows};
+use libabar::model::{BarColors, BarSpec, BarStyle, DisplayMode, SubmenuItemConfig};
 
-use crate::error::AbarError;
-use crate::layout::ComputedBar;
-use crate::model::{BarColors, BarSpec, BarStyle, DisplayMode, SubmenuItemConfig};
-
-pub use abar_gui_ui::{FontContext, Frame, scaled_size};
+pub use abar_gui_ui::{FontContext, Frame};
 
 #[cfg(test)]
 mod tests;
 
 /// Frame buffer plus layout geometry for hit-testing pointer input.
+#[cfg(test)]
 #[derive(Debug, Clone)]
 pub struct PaintOutput {
     /// The pixels.
@@ -75,14 +73,15 @@ pub fn pills(computed: &ComputedBar) -> Vec<Pill> {
         .collect()
 }
 
-/// Paint the full bar into a CPU buffer.
+/// Lay out and paint the full bar into a CPU buffer, with its own font (for tests).
+#[cfg(test)]
 pub fn paint_bar(
     spec: &BarSpec,
     bar_width: u32,
     icons: &mut IconCache,
-) -> Result<PaintOutput, AbarError> {
+) -> Result<PaintOutput, RenderError> {
     let font = FontContext::new(&spec.style.font_name, spec.style.font_size)?;
-    let computed = crate::layout::compute_bar(spec, bar_width, &|text, is_markup| {
+    let computed = crate::app::layout::compute_bar(spec, bar_width, &|text, is_markup| {
         if is_markup {
             font.measure_markup(text)
         } else {
@@ -104,8 +103,8 @@ pub fn paint_computed(
     hover_seg: Option<(usize, usize)>,
     active_seg: Option<(usize, usize)>,
     scale: f64,
-) -> Result<Frame, AbarError> {
-    Ok(abar_gui_ui::paint_bar(
+) -> Result<Frame, RenderError> {
+    abar_gui_ui::paint_bar(
         &look(&spec.style),
         &palette(&spec.colors),
         computed.width,
@@ -116,7 +115,7 @@ pub fn paint_computed(
         font,
         icons,
         scale,
-    )?)
+    )
 }
 
 /// Paint a submenu popup into a CPU buffer, each item `item_height` high, at `scale`.
@@ -128,9 +127,9 @@ pub fn paint_submenu(
     item_height: f64,
     font: &FontContext,
     scale: f64,
-) -> Result<Frame, AbarError> {
+) -> Result<Frame, RenderError> {
     let rows: Vec<String> = items.iter().map(|i| i.content.clone()).collect();
-    Ok(abar_gui_ui::paint_rows(
+    abar_gui_ui::paint_rows(
         &rows,
         &look(style),
         &palette(colors),
@@ -138,5 +137,5 @@ pub fn paint_submenu(
         item_height,
         font,
         scale,
-    )?)
+    )
 }

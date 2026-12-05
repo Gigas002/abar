@@ -13,5 +13,5 @@ May depend on: `libabar`, `abar-gui-ui`, `abar-wayland`; restricted libraries: `
 | `theme` | `theme.toml`: colors, font, spacing |
 | `settings` | Config, theme and flags resolved into the bar's spec and the modules' configs |
 | `logger` | Logs to stderr, `RUST_LOG` to filter |
-| `app` | Runs the bar |
+| `app` | Runs the bar: the loop over `abar-wayland` (`bar`), the layout, hit-testing, painting with `abar-gui-ui`, clicks, the tray's icons |
 | `error` | What stops start-up, naming its input |
