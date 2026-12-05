@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use super::{IconCache, IconLookupMode, load_png, resolve_icon};
+use crate::testing::write_test_png;
 
 fn fixture_theme_dir() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
@@ -11,20 +12,6 @@ fn fixture_theme_dir() -> (tempfile::TempDir, PathBuf) {
     let icon_path = icon_dir.join("test-icon.png");
     write_test_png(&icon_path, 48);
     (dir, base)
-}
-
-pub(crate) fn write_test_png(path: &std::path::Path, size: u16) {
-    let red = [255u8, 0, 0, 255].repeat(usize::from(size) * usize::from(size));
-    let pixmap = vello_cpu::Pixmap::from_parts(
-        red,
-        size,
-        size,
-        vello_cpu::PixelMetadata {
-            may_have_transparency: false,
-            alpha_type: vello_cpu::peniko::ImageAlphaType::AlphaPremultiplied,
-        },
-    );
-    std::fs::write(path, pixmap.into_png().unwrap()).unwrap();
 }
 
 #[test]

@@ -77,3 +77,23 @@ holds the whole group until it's fixed in that pull request.
 **Decision**: the workspace warns on `missing_docs` and forbids `unsafe_code` (each crate
 forbade it already). **Why**: one place for the lints every crate follows; the gates treat
 warnings as errors.
+
+### abar-gui-ui draws from plain values
+
+**Decision**: the design system paints a bar from its own types: a `Palette` (the
+colors), a `Look` (the font's size, padding, radius and gaps) and `Pill`s placed on the
+bar, each segment with its label, markup or not, icon and what it shows (`Shows`); a
+popup from its rows' text. It owns the icons (found in the XDG themes and decoded: `resvg`
+is its library) and the colors' parsing, which abar's settings use directly. Until the
+loop leaves libabar (steps 1.4 and 1.5), libabar depends on it, and its `render` module
+turns the model into these values. **Why**: CRATES.md gives the design system no
+workspace dependency, so it cannot name a segment or its commands; the frontend's view
+model turns the bar into pills. **Alternatives**: the design system depends on libabar
+(the look would follow the domain's types; the rules forbid it).
+
+### A testing feature on the design system
+
+**Decision**: `abar-gui-ui`'s `testing` feature exposes a PNG writer for tests; libabar
+(and later abar) turn it on in `[dev-dependencies]` only. **Why**: tests that find icons in
+a theme need real PNG files, and the encoder is vello_cpu, which only the design system may
+use. **Alternatives**: committed PNG fixtures (one per size the tests need).

@@ -24,9 +24,10 @@ tray = ["libabar/tray"]
 workspaces = ["libabar/workspaces"]
 window = ["libabar/window"]
 mpris = ["libabar/mpris"]
-svg = ["libabar/svg"]
+svg = ["abar-gui-ui/svg"]
 
 [dependencies]
+abar-gui-ui = { path = "../abar-gui-ui" }
 clap = { version = "4", features = ["derive"] }
 libabar = { path = "../libabar" }
 serde = { version = "1", features = ["derive"] }

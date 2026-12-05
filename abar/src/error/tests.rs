@@ -19,6 +19,6 @@ fn errors_name_their_input() {
         Error::FontSize(-1.0).to_string(),
         "font_size must be a positive number of pixels, not -1"
     );
-    let hex = || libabar::color::parse_hex_rgba("red").unwrap_err();
+    let hex = || abar_gui_ui::tokens::color::parse_hex_rgba("red").unwrap_err();
     assert_eq!(Error::from(hex()).to_string(), hex().to_string());
 }

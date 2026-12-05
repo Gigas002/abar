@@ -4,9 +4,9 @@ mod choose_icon {
     use std::path::Path;
 
     use super::MinimalTrayItem;
-    use crate::icon::IconCache;
-    use crate::icon::tests::write_test_png;
     use crate::modules::tray::{AppIconTheme, choose_icon};
+    use abar_gui_ui::IconCache;
+    use abar_gui_ui::testing::write_test_png;
 
     /// A user theme with `user-icon`, and an app directory that ships
     /// `user-icon` and `app-only` as a hicolor theme.

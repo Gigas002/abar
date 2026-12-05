@@ -1,5 +1,5 @@
 use super::{Theme, resolve_path};
-use libabar::color::{ParseHexRgbaError, parse_hex_rgba_to_bgra};
+use abar_gui_ui::tokens::color::{ParseHexRgbaError, parse_hex_rgba_to_bgra};
 
 const THEME: &str = r##"
 [base]

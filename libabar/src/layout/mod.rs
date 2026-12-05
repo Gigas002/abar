@@ -270,7 +270,7 @@ pub fn compute_bar(
 
 /// Space between the icon and the label of an [`DisplayMode::IconText`] segment.
 pub(crate) fn icon_text_gap(style: &BarStyle) -> f64 {
-    (style.font_size / 3.0).round()
+    abar_gui_ui::icon_text_gap(style.font_size)
 }
 
 fn measure_island(

@@ -1,0 +1,28 @@
+[package]
+name = "abar-gui-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+description = "abar's design system: the bar's look, drawn from plain values."
+
+[lints]
+workspace = true
+
+[features]
+default = []
+svg = ["dep:resvg"]
+# Fixtures for tests (`testing`).
+testing = []
+
+[dependencies]
+parley = "0.14"
+resvg = { version = "0.50", optional = true }
+thiserror = "2"
+tracing = "0.1"
+vello_cpu = "0.4"
+
+[dev-dependencies]
+tempfile = "3"

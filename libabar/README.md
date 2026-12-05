@@ -7,7 +7,8 @@ No config files, no command line.
 
 May depend on: no workspace crate; restricted libraries: `serde_json`
 ([docs/CRATES.md](../docs/CRATES.md)). Until the refactor of [docs/PLAN.md](../docs/PLAN.md)
-moves them out, it also holds the renderer, the icons, the colors and the Wayland loop.
+moves them out, it also holds the layout and the Wayland loop, and paints with
+`abar-gui-ui`.
 
 | Module | What |
 | ------ | ---- |
@@ -17,5 +18,5 @@ moves them out, it also holds the renderer, the icons, the colors and the Waylan
 | `spawn` | The async runtime; shell commands run without waiting |
 | `error` | What can stop the bar |
 | `layout`, `hit_test`, `input` | Islands placed on the bar, the segment under the pointer, clicks and wheel steps (moving to abar) |
-| `render`, `icon`, `color` | Drawing, icons and colors (moving to abar-gui-ui) |
+| `render` | The model's colors, spacing and islands as `abar-gui-ui`'s values, painted (moving to abar) |
 | `wayland` | The Wayland loop (moving to abar-wayland and abar) |

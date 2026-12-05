@@ -1,7 +1,7 @@
-use crate::icon::IconCache;
 use crate::layout::compute_bar;
 use crate::model::{BarColors, BarLayout, BarSpec, BarStyle, Island, Segment};
 use crate::render::{FontContext, paint_bar, paint_computed};
+use abar_gui_ui::IconCache;
 
 fn test_spec(layout: BarLayout) -> BarSpec {
     BarSpec::new(
@@ -86,7 +86,7 @@ fn icon_segment_paints_non_transparent_pixels() {
     let icon_path = icon_dir.join("test-module.png");
 
     // Solid red icon
-    crate::icon::tests::write_test_png(&icon_path, 48);
+    abar_gui_ui::testing::write_test_png(&icon_path, 48);
 
     let spec = test_spec(BarLayout {
         left: vec![Island {
@@ -110,83 +110,6 @@ fn icon_segment_paints_non_transparent_pixels() {
         cy.min(frame.height - 1),
     );
     assert_ne!(px[3], 0, "icon pixel should be non-transparent");
-}
-
-mod markup {
-    use crate::render::markup::{Attr, MarkupError, parse, parse_color};
-
-    #[test]
-    fn plain_text_passes_through() {
-        let p = parse("hello world", 16.0).unwrap();
-        assert_eq!(p.text, "hello world");
-        assert!(p.spans.is_empty());
-    }
-
-    #[test]
-    fn span_foreground_is_bgra() {
-        let p = parse(r##"a <span foreground="#00c1e4">1</span> b"##, 16.0).unwrap();
-        assert_eq!(p.text, "a 1 b");
-        assert_eq!(p.spans.len(), 1);
-        assert_eq!(p.spans[0].range, 2..3);
-        assert_eq!(
-            p.spans[0].attrs,
-            vec![Attr::Foreground([0xe4, 0xc1, 0x00, 255])]
-        );
-    }
-
-    #[test]
-    fn entities_are_decoded() {
-        let p = parse("&lt;&amp;&gt; &#65;&#x42;", 16.0).unwrap();
-        assert_eq!(p.text, "<&> AB");
-    }
-
-    #[test]
-    fn nested_spans_keep_opening_order() {
-        let p = parse("<b>x<i>y</i></b>", 16.0).unwrap();
-        assert_eq!(p.text, "xy");
-        assert_eq!(p.spans[0].range, 0..2);
-        assert_eq!(p.spans[0].attrs, vec![Attr::Weight(700.0)]);
-        assert_eq!(p.spans[1].range, 1..2);
-        assert_eq!(p.spans[1].attrs, vec![Attr::Italic(true)]);
-    }
-
-    #[test]
-    fn big_scales_relative_to_enclosing_size() {
-        let p = parse("<big><big>x</big></big>", 10.0).unwrap();
-        let Attr::Size(inner) = p.spans[1].attrs[0] else {
-            panic!("expected size");
-        };
-        assert!((inner - 14.4).abs() < 1e-4);
-    }
-
-    #[test]
-    fn malformed_markup_is_rejected() {
-        assert_eq!(
-            parse("<b>x</i>", 16.0),
-            Err(MarkupError::MismatchedClose("i".into()))
-        );
-        assert_eq!(parse("<b>x", 16.0), Err(MarkupError::Unclosed("b".into())));
-        assert_eq!(
-            parse("<blink>x</blink>", 16.0),
-            Err(MarkupError::UnknownTag("blink".into()))
-        );
-        assert!(parse("&bogus;", 16.0).is_err());
-    }
-
-    #[test]
-    fn unknown_span_attributes_are_ignored() {
-        let p = parse(r#"<span gravity="south" weight="bold">x</span>"#, 16.0).unwrap();
-        assert_eq!(p.spans[0].attrs, vec![Attr::Weight(700.0)]);
-    }
-
-    #[test]
-    fn color_formats() {
-        assert_eq!(parse_color("#f00"), Some([0, 0, 255, 255]));
-        assert_eq!(parse_color("#11223380"), Some([0x33, 0x22, 0x11, 0x80]));
-        assert_eq!(parse_color("#ffff00000000"), Some([0, 0, 255, 255]));
-        assert_eq!(parse_color("White"), Some([255, 255, 255, 255]));
-        assert_eq!(parse_color("#12"), None);
-    }
 }
 
 #[test]
@@ -218,34 +141,67 @@ fn markup_foreground_reaches_pixels() {
 }
 
 #[test]
-fn text_measures_non_zero() {
-    let font = FontContext::new("sans-serif", 14.0).expect("font");
-    let (w, h) = font.measure("Hello");
-    assert!(w > 0.0 && h > 0.0, "got {w}x{h}");
-    let (mw, _) = font.measure_markup("<b>Hello</b>");
-    assert!(mw >= w * 0.9, "bold markup width {mw} vs plain {w}");
-}
+fn the_model_becomes_the_design_system_s_values() {
+    use abar_gui_ui::Shows;
 
-#[test]
-fn font_description_strips_style_and_size() {
-    // Unknown families still construct; parley falls back to system fonts.
-    assert!(FontContext::new("Nonexistent Family Bold Italic 12", 12.0).is_ok());
-    assert!(FontContext::new("", 12.0).is_err());
-}
+    use crate::model::DisplayMode;
+    use crate::render::{look, palette, pills};
 
-#[test]
-fn text_with_newlines_stays_one_line_high() {
-    let font = FontContext::new("sans-serif", 14.0).expect("font");
-    let (_, one) = font.measure("line one");
-    for text in [
-        "line one\nline two",
-        "tab\there",
-        "esc\u{1b}[31m",
-        "c1\u{85}next",
-    ] {
-        assert_eq!(font.measure(text).1, one, "{text:?}");
-    }
-    // Entities in markup can produce a newline too.
-    assert_eq!(font.measure_markup("<b>a</b>&#10;<i>b</i>").1, one);
-    assert_eq!(super::font::single_line("a\nb\u{85}c"), "a b\u{a0}c");
+    let mut spec = test_spec(BarLayout {
+        left: vec![Island {
+            segments: vec![
+                Segment::new("a", "<b>a</b>").with_markup(),
+                Segment::icon_only("b", "b-icon"),
+                Segment {
+                    icon_name: Some("c-icon".into()),
+                    display_mode: DisplayMode::IconText,
+                    ..Segment::new("c", "c")
+                },
+            ],
+        }],
+        ..BarLayout::default()
+    });
+    spec.colors.hover_background = Some([1, 2, 3, 4]);
+    let p = palette(&spec.colors);
+    assert_eq!(
+        (p.background, p.foreground),
+        (spec.colors.background, spec.colors.foreground)
+    );
+    assert_eq!(
+        (p.hover_background, p.active_background),
+        (Some([1, 2, 3, 4]), None)
+    );
+    let l = look(&spec.style);
+    assert_eq!(
+        (
+            l.font_size,
+            l.island_padding_x,
+            l.island_padding_y,
+            l.island_radius,
+            l.segment_gap
+        ),
+        (14.0, 10.0, 4.0, 8.0, 6.0)
+    );
+    let font = FontContext::new("sans-serif", 14.0).unwrap();
+    let computed = compute_bar(&spec, 600, &|t, _| font.measure(t));
+    let pills = pills(&computed);
+    let island = &computed.islands[0];
+    assert_eq!(
+        (pills[0].x, pills[0].y, pills[0].width, pills[0].height),
+        (island.x, island.y, island.width, island.height)
+    );
+    let shows: Vec<_> = pills[0].segments.iter().map(|s| s.shows).collect();
+    assert_eq!(shows, [Shows::Label, Shows::Icon, Shows::IconLabel]);
+    let a = &pills[0].segments[0];
+    assert_eq!(
+        (a.label.as_str(), a.markup, a.icon.as_deref()),
+        ("<b>a</b>", true, None)
+    );
+    assert_eq!(pills[0].segments[1].icon.as_deref(), Some("b-icon"));
+    let placed = &island.segments[2];
+    let c = &pills[0].segments[2];
+    assert_eq!(
+        (c.x, c.y, c.width, c.height),
+        (placed.x, placed.y, placed.width, placed.height)
+    );
 }

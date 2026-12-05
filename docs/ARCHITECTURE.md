@@ -12,7 +12,7 @@ onto this repository, and what doesn't follow them yet.
 | ----- | ----- | ------ | ---- |
 | `libabar` | Domain and use cases | exists | The bar's model and its modules (clock, workspaces, window, keyboard, tray, mpris), running and spawning commands; headless |
 | `abar-wayland` | Platform (Wayland) | planned | The Wayland connection: layer-shell surfaces, buffers, outputs and scaling, pointer and keyboard input as plain events (today `libabar/src/wayland`, `input/`) |
-| `abar-gui-ui` | Design system | planned | The look: tokens (colours, fonts, spacing), atoms and molecules (text, icons, a module's pill) drawn on a canvas it is given (today `libabar/src/render`, `icon/`, `color/`) |
+| `abar-gui-ui` | Design system | exists | The look, from plain values: `tokens/` (colors, the font's size, spacing), `atoms/` (the canvas, text and markup, icons, shapes), `molecules/` (a bar of pills, a popup's rows) |
 | `abar` | Frontend | exists | The binary: cli, config, settings, logger, the loop wiring the three crates, the bar's screen (state, view model, view: layout and hit-testing) and its module widgets |
 
 What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
@@ -24,15 +24,13 @@ The code predates these rules; the refactor that brings it here comes next (the 
 2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
 new code follows the rules, and a change that touches an item below moves it toward them.
 
-- **New crates** to create: `abar-gui-ui`, `abar-wayland`.
+- **New crates** to create: `abar-wayland`.
 - **Manifests against [CRATES.md](CRATES.md)** (`check_crates.py`, run 2026-12-05 on the code as it was):
-  - `libabar` depends on `parley`, restricted to other crates
-  - `libabar` depends on `resvg`, restricted to other crates
-  - `libabar` depends on `vello_cpu`, restricted to other crates
+  - `libabar` depends on `abar-gui-ui`, which it may not (the loop paints with it, and the tray picks icons with its cache, until they move, docs/PLAN.md steps 1.4 and 1.5)
   - `libabar` depends on `wayland-client`, restricted to other crates
   - `libabar` depends on `wayland-protocols`, restricted to other crates
   - `libabar` depends on `wayland-protocols-wlr`, restricted to other crates
-- **GUI** (§4.1): the Wayland connection, buffers and input move into the platform crate, drawing into the design system crate, both out of the headless library; the frontend gets screens as state + `view_model/` + `view/`, reaching the platform through ports; UI tests by layer (§7.8).
+- **GUI** (§4.1): the Wayland connection, buffers and input move into the platform crate, out of the headless library; the frontend gets screens as state + `view_model/` + `view/`, reaching the platform through ports; UI tests by layer (§7.8).
 - **Tooling** from the template: `scripts/gates.sh` (with the `crates` gate, `scripts/check_crates.py`), `stress.sh`, `coverage.sh` and `measure.py`. Until then, the commands in AGENTS.md.
 - **Tests**: hand-written fakes at ports (§7.7) wherever a test needs time, input, a terminal or a service.
 

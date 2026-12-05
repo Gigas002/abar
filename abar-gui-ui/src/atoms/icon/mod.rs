@@ -7,7 +7,7 @@ use vello_cpu::kurbo::{Affine, Rect};
 use vello_cpu::peniko::{ImageQuality, ImageSampler};
 use vello_cpu::{Image, ImageSource, Pixmap, RenderContext, Resources};
 
-use crate::error::AbarError;
+use crate::error::RenderError;
 
 /// Controls how icon name fallback works when the exact name isn't found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -379,16 +379,16 @@ pub fn default_search_dirs() -> Vec<PathBuf> {
 
 /// Load a PNG at `path`, scaling it to `size × size` pixels.
 /// Returns `None` if `path` does not exist (not an error).
-pub fn load_png(path: &Path, size: u32) -> Result<Option<Pixmap>, AbarError> {
+pub fn load_png(path: &Path, size: u32) -> Result<Option<Pixmap>, RenderError> {
     if !path.exists() {
         return Ok(None);
     }
-    let file = std::fs::File::open(path).map_err(|source| AbarError::Io {
+    let file = std::fs::File::open(path).map_err(|source| RenderError::Io {
         path: path.to_path_buf(),
         source,
     })?;
     let src = Pixmap::from_png(std::io::BufReader::new(file))
-        .map_err(|e| AbarError::Render(format!("png load {}: {e}", path.display())))?;
+        .map_err(|e| RenderError::Render(format!("png load {}: {e}", path.display())))?;
     if src.width() == 0 || src.height() == 0 {
         return Ok(None);
     }
@@ -396,9 +396,9 @@ pub fn load_png(path: &Path, size: u32) -> Result<Option<Pixmap>, AbarError> {
 }
 
 /// Resample `src` to `size × size` pixels (no-op when it already has that size).
-fn scale_pixmap(src: Pixmap, size: u32) -> Result<Pixmap, AbarError> {
+fn scale_pixmap(src: Pixmap, size: u32) -> Result<Pixmap, RenderError> {
     let side = u16::try_from(size)
-        .map_err(|_| AbarError::Render(format!("icon size {size} too large")))?;
+        .map_err(|_| RenderError::Render(format!("icon size {size} too large")))?;
     if src.width() == side && src.height() == side {
         return Ok(src);
     }
@@ -425,16 +425,16 @@ fn scale_pixmap(src: Pixmap, size: u32) -> Result<Pixmap, AbarError> {
 /// Render an SVG at `path` to a `size × size` pixmap.
 /// Returns `None` if `path` does not exist (not an error).
 #[cfg(feature = "svg")]
-pub fn load_svg(path: &Path, size: u32) -> Result<Option<Pixmap>, AbarError> {
+pub fn load_svg(path: &Path, size: u32) -> Result<Option<Pixmap>, RenderError> {
     if !path.exists() {
         return Ok(None);
     }
-    let data = std::fs::read(path).map_err(|source| AbarError::Io {
+    let data = std::fs::read(path).map_err(|source| RenderError::Io {
         path: path.to_path_buf(),
         source,
     })?;
     let tree = resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default())
-        .map_err(|e| AbarError::Render(format!("svg parse {}: {e}", path.display())))?;
+        .map_err(|e| RenderError::Render(format!("svg parse {}: {e}", path.display())))?;
 
     let svg_w = tree.size().width();
     let svg_h = tree.size().height();
@@ -442,10 +442,10 @@ pub fn load_svg(path: &Path, size: u32) -> Result<Option<Pixmap>, AbarError> {
         return Ok(None);
     }
     let side = u16::try_from(size)
-        .map_err(|_| AbarError::Render(format!("icon size {size} too large")))?;
+        .map_err(|_| RenderError::Render(format!("icon size {size} too large")))?;
 
     let mut pixmap = resvg::tiny_skia::Pixmap::new(size, size)
-        .ok_or_else(|| AbarError::Render("failed to allocate svg pixmap".into()))?;
+        .ok_or_else(|| RenderError::Render("failed to allocate svg pixmap".into()))?;
     let transform =
         resvg::tiny_skia::Transform::from_scale(size as f32 / svg_w, size as f32 / svg_h);
     resvg::render(&tree, transform, &mut pixmap.as_mut());
@@ -463,7 +463,7 @@ pub fn load_svg(path: &Path, size: u32) -> Result<Option<Pixmap>, AbarError> {
 }
 
 /// Load any supported icon format (PNG, or SVG when the `svg` feature is enabled).
-fn load_icon_file(path: &Path, size: u32) -> Result<Option<Pixmap>, AbarError> {
+fn load_icon_file(path: &Path, size: u32) -> Result<Option<Pixmap>, RenderError> {
     match path.extension().and_then(|e| e.to_str()) {
         Some("png") => load_png(path, size),
         #[cfg(feature = "svg")]
@@ -690,4 +690,4 @@ fn find_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

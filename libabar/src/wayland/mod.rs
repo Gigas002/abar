@@ -31,13 +31,13 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 
 use crate::error::AbarError;
-use crate::icon::IconCache;
 use crate::input::{self, PointerAction};
 use crate::layout::{ComputedBar, compute_bar};
 use crate::model::{BarSpec, DisplayMode};
 use crate::modules::{Mailbox, ModuleConfigs, ModuleUpdate};
 use crate::render::{FontContext, paint_computed};
 use crate::spawn;
+use abar_gui_ui::IconCache;
 
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
@@ -78,9 +78,9 @@ pub fn run_bar(spec: BarSpec, modules: ModuleConfigs) -> Result<(), AbarError> {
     display.get_registry(&qh, ());
 
     let icon_mode = if spec.style.icon_prefer_theme {
-        crate::icon::IconLookupMode::PreferTheme
+        abar_gui_ui::IconLookupMode::PreferTheme
     } else {
-        crate::icon::IconLookupMode::Exact
+        abar_gui_ui::IconLookupMode::Exact
     };
 
     let mut state = AppState {

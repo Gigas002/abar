@@ -1,8 +1,6 @@
-use libabar::color::parse_hex_rgba_to_bgra;
-use libabar::{
-    BarColors, BarLayout, BarSpec, BarStyle, DisplayMode, ModuleConfigs, default_search_dirs,
-    resolve_icon,
-};
+use abar_gui_ui::atoms::icon::{default_search_dirs, resolve_icon};
+use abar_gui_ui::tokens::color::parse_hex_rgba_to_bgra;
+use libabar::{BarColors, BarLayout, BarSpec, BarStyle, DisplayMode, ModuleConfigs};
 
 use crate::cli::Cli;
 use crate::config::{self, Base as ConfigBase, Config};
@@ -288,7 +286,7 @@ pub(crate) fn apply_icon_fallbacks_with_dirs(
     search_dirs: &[std::path::PathBuf],
     theme_name: &str,
 ) {
-    use libabar::IconLookupMode;
+    use abar_gui_ui::IconLookupMode;
     let size = font_size.round() as u32;
 
     for island in layout

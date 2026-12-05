@@ -323,13 +323,13 @@ pub fn parse_weight(s: &str) -> Option<f32> {
 /// Pango sizes: units of 1/1024 point, `Npt`, `Npx`, `N%`, or CSS-like keywords.
 fn parse_size(s: &str, current: f32, base: f32) -> Option<f32> {
     let px = if let Some(pt) = s.strip_suffix("pt") {
-        pt.parse::<f32>().ok()? * super::font::PT_TO_PX
+        pt.parse::<f32>().ok()? * super::PT_TO_PX
     } else if let Some(px) = s.strip_suffix("px") {
         px.parse::<f32>().ok()?
     } else if let Some(pct) = s.strip_suffix('%') {
         current * pct.parse::<f32>().ok()? / 100.0
     } else if let Ok(units) = s.parse::<f32>() {
-        units / 1024.0 * super::font::PT_TO_PX
+        units / 1024.0 * super::PT_TO_PX
     } else {
         let scale = match s {
             "xx-small" => 1.0 / (1.2 * 1.2 * 1.2),
@@ -355,3 +355,6 @@ fn parse_bool(s: &str) -> Option<bool> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

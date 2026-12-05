@@ -68,7 +68,7 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
 
 - [x] 1.1 Dependencies updated (parley 0.14), dependabot grouped (ee2eb06).
 - [x] 1.2 Workspace lints; public items documented; module folders; crate READMEs.
-- [ ] 1.3 `abar-gui-ui`: the renderer, icons and colors, on plain values. Done when the
+- [x] 1.3 `abar-gui-ui`: the renderer, icons and colors, on plain values. Done when the
       282 outputs are identical.
 - [ ] 1.4 `abar-wayland`: the surfaces, popups and their events. Done when the live
       screens and commands are identical.
@@ -83,3 +83,7 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
 - 1.2: workspace lints (`missing_docs`, `unsafe_code` forbidden); 140 public items
   documented; `error`, `tray::ipc` and config's `events`, `layout` and `modules` in
   folders with their tests beside them; 7 new tests (147 in all); crate READMEs.
+- 1.3: `abar-gui-ui` with `tokens/` (palette, look, colors), `atoms/` (canvas, text and
+  markup, icons, shapes), `molecules/` (the bar's pills, a popup's rows) and a `testing`
+  feature; libabar's `render` turns the model into its values (until 1.5). 282 render
+  outputs and the 36 live ones identical; 19 new tests (166 in all).

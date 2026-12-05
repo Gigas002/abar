@@ -31,5 +31,14 @@ pub enum AbarError {
     AsyncRuntime(String),
 }
 
+impl From<abar_gui_ui::RenderError> for AbarError {
+    fn from(err: abar_gui_ui::RenderError) -> Self {
+        match err {
+            abar_gui_ui::RenderError::Io { path, source } => Self::Io { path, source },
+            abar_gui_ui::RenderError::Render(msg) => Self::Render(msg),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -21,7 +21,7 @@ pub enum Error {
     FontSize(f64),
 
     #[error(transparent)]
-    InvalidHexRgba(#[from] libabar::color::ParseHexRgbaError),
+    InvalidHexRgba(#[from] abar_gui_ui::tokens::color::ParseHexRgbaError),
 }
 
 #[cfg(test)]

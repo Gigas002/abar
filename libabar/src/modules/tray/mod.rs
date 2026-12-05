@@ -1,5 +1,5 @@
-use crate::icon::IconCache;
 use crate::model::SegmentEvents;
+use abar_gui_ui::IconCache;
 
 /// What the tray script prints.
 pub mod ipc;
@@ -78,7 +78,8 @@ pub fn choose_icon(
     let from_app = |cache: &mut IconCache| {
         let dir = item.icon_theme_path.as_deref().filter(|d| !d.is_empty())?;
         let name = item.icon_handle.as_deref()?;
-        let path = crate::icon::resolve_in_app_dir(dir, name, size, cache.theme_name())?;
+        let path =
+            abar_gui_ui::atoms::icon::resolve_in_app_dir(dir, name, size, cache.theme_name())?;
         let path = path.to_str()?.to_owned();
         cache.get(&path, size).map(|_| path)
     };

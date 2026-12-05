@@ -1,22 +1,31 @@
 use std::borrow::Cow;
 use std::cell::{RefCell, RefMut};
 
+use parley::PositionedLayoutItem;
 use parley::{
     FontFamily, FontFamilyName, FontStyle, FontWeight, FontWidth, GenericFamily, Layout,
     LayoutContext, StyleProperty,
 };
-use vello_cpu::Resources;
+use vello_cpu::kurbo::{Affine, Rect};
+use vello_cpu::{Glyph, RenderContext, Resources};
 
-use crate::error::AbarError;
+use crate::atoms::canvas::{color, snap};
 
-use super::markup::{self, Attr};
+use crate::error::RenderError;
+
+use markup::Attr;
+
+pub(crate) mod markup;
+
+#[cfg(test)]
+mod tests;
 
 /// Pango treats font sizes as points at 96 DPI; keep the same visual size.
 pub(crate) const PT_TO_PX: f32 = 96.0 / 72.0;
 
 /// Per-glyph-run paint data (BGRA) carried through parley. `None` means "use the bar default".
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct TextBrush {
+pub(crate) struct TextBrush {
     pub foreground: Option<[u8; 4]>,
     pub foreground_alpha: Option<u8>,
     pub background: Option<[u8; 4]>,
@@ -52,10 +61,10 @@ pub struct FontContext {
 impl FontContext {
     /// `font_name` is a Pango-style description (`"Family[, Family…] [Style…]"`); a trailing size
     /// in the description is ignored in favour of `font_size` (points).
-    pub fn new(font_name: &str, font_size: f64) -> Result<Self, AbarError> {
+    pub fn new(font_name: &str, font_size: f64) -> Result<Self, RenderError> {
         let desc = parse_description(font_name);
         if desc.families.is_empty() {
-            return Err(AbarError::Render(format!(
+            return Err(RenderError::Render(format!(
                 "no font family in description {font_name:?}"
             )));
         }
@@ -279,4 +288,89 @@ fn family_css(list: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// Draw a shaped layout with its top-left corner at (`x`, `y`).
+pub(crate) fn draw_layout(
+    ctx: &mut RenderContext,
+    font: &FontContext,
+    layout: &parley::Layout<TextBrush>,
+    x: f64,
+    y: f64,
+    foreground: [u8; 4],
+    scale: f64,
+) {
+    // Snap the origin to whole buffer pixels so hinted glyphs stay crisp.
+    let (x, y) = (snap(x, scale), snap(y, scale));
+    let mut resources = font.resources();
+
+    for line in layout.lines() {
+        let metrics = line.metrics();
+        for item in line.items() {
+            let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
+                continue;
+            };
+            let style = glyph_run.style();
+            let run = glyph_run.run();
+            let run_x = x + f64::from(glyph_run.offset());
+            let run_end = run_x + f64::from(glyph_run.advance());
+
+            if let Some(bg) = style.brush.background() {
+                ctx.set_paint(color(bg));
+                ctx.fill_rect(&Rect::new(
+                    run_x,
+                    y + f64::from(metrics.block_min_coord),
+                    run_end,
+                    y + f64::from(metrics.block_max_coord),
+                ));
+            }
+
+            let fg = style.brush.foreground_or(foreground);
+            ctx.set_paint(color(fg));
+
+            let coords: Vec<i16> = run
+                .normalized_coords()
+                .iter()
+                .map(|c| c.to_bits())
+                .collect();
+            let skew = run.synthesis().skew().map_or(Affine::IDENTITY, |deg| {
+                Affine::skew(f64::from(deg).to_radians().tan(), 0.0)
+            });
+            let glyphs = glyph_run.positioned_glyphs().map(|g| Glyph {
+                id: g.id,
+                x: x as f32 + g.x,
+                y: y as f32 + g.y,
+            });
+            if let Err(e) = ctx
+                .glyph_run(&mut resources, run.font())
+                .font_size(run.font_size())
+                .normalized_coords(&coords)
+                .glyph_transform(skew)
+                .hint(true)
+                .fill_glyphs(glyphs)
+            {
+                tracing::debug!(error = ?e, "glyph run rendered with errors");
+            }
+
+            // Decorations: offsets are relative to the baseline, positive above it.
+            let baseline = y + f64::from(glyph_run.baseline());
+            let fm = run.font_metrics();
+            let decorations = [
+                (&style.underline, fm.underline_offset, fm.underline_size),
+                (
+                    &style.strikethrough,
+                    fm.strikethrough_offset,
+                    fm.strikethrough_size,
+                ),
+            ];
+            for (deco, default_offset, default_size) in decorations {
+                let Some(deco) = deco else { continue };
+                let offset = f64::from(deco.offset.unwrap_or(default_offset));
+                let size = f64::from(deco.size.unwrap_or(default_size)).max(1.0);
+                ctx.set_paint(color(deco.brush.foreground_or(fg)));
+                let top = baseline - offset;
+                ctx.fill_rect(&Rect::new(run_x, top, run_end, top + size));
+            }
+        }
+    }
 }
