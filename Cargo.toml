@@ -14,3 +14,6 @@ version = "0.3.0"
 [workspace.lints.rust]
 missing_docs = "warn"
 unsafe_code = "forbid"
+
+[profile.release]
+strip = true

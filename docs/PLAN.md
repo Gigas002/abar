@@ -74,7 +74,7 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
       screens and commands are identical.
 - [x] 1.5 abar: the loop with its ports, `screens/bar` as state + view model + view, the
       start-up. Done when the live screens and commands are identical.
-- [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
+- [x] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
       Migration pending emptied.
 
 ## Progress
@@ -99,3 +99,8 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
   design system's values) and `view/` (`Painter`); `widgets/tray_icon`; `RunError` in
   `error`. Clicks are now tested without spawning. The 36 live outputs, the 282 render
   outputs and five start-up failures identical; 29 new tests (209 in all).
+- 1.6: `scripts/` from the template (`gates.sh` with the `crates` gate, `stress.sh`,
+  `coverage.sh`, `measure.py`, `check_crates.py`); CI checks the crate rules; release
+  builds stripped; §0 lists the crates with nothing pending. `scripts/gates.sh` passes
+  ("4 crates follow docs/CRATES.md"); `scripts/stress.sh 20` with the live tests: 120
+  runs, 0 failures (after 7900594).

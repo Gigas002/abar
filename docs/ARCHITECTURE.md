@@ -4,27 +4,19 @@ How abar is structured, and what must hold before any change is committed. These
 rules, not suggestions: "must" means a reviewer (or an audit) treats a violation as a
 defect. When a rule doesn't fit, change this document in the same commit and record why in
 [`DECISIONS.md`](DECISIONS.md). The rules come from the rust template; §0 says how they map
-onto this repository, and what doesn't follow them yet.
+onto this repository.
 
 ## 0. This repository
 
-| Crate | Layer | Status | Owns |
-| ----- | ----- | ------ | ---- |
-| `libabar` | Domain and use cases | exists | The bar's model and its modules (clock, workspaces, window, keyboard, tray, mpris), their tasks and updates applied to the bar, running and spawning commands; headless |
-| `abar-wayland` | Platform (Wayland) | exists | The Wayland connection: layer-shell surfaces, buffers, outputs and scaling, popups, pointer and keyboard input as plain events |
-| `abar-gui-ui` | Design system | exists | The look, from plain values: `tokens/` (colors, the font's size, spacing), `atoms/` (the canvas, text and markup, icons, shapes), `molecules/` (a bar of pills, a popup's rows) |
-| `abar` | Frontend | exists | The binary: cli, config, settings, logger, the loop wiring the three crates, the bar's screen (state, view model, view: layout and hit-testing) and its module widgets |
+| Crate | Layer | Owns |
+| ----- | ----- | ---- |
+| `libabar` | Domain and use cases | The bar's model and its modules (clock, workspaces, window, keyboard, tray, mpris), their tasks and updates applied to the bar, running and spawning commands; headless |
+| `abar-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surfaces, buffers, outputs and scaling, popups, pointer and keyboard input as plain events |
+| `abar-gui-ui` | Design system | The look, from plain values: colors, the font's size and spacing, text and markup, icons, shapes, a bar of pills, a popup's rows |
+| `abar` | Frontend | The binary: cli, config, settings, logger, the loop wiring the three crates, the bar's screen (state, view model, view: layout and hit-testing) and its module widgets |
 
 What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
 repository root, not in `crates/` (§2).
-
-### Migration pending
-
-The code predates these rules; the refactor that brings it here comes next (the user,
-2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
-new code follows the rules, and a change that touches an item below moves it toward them.
-
-- **Tooling** from the template: `scripts/gates.sh` (with the `crates` gate, `scripts/check_crates.py`), `stress.sh`, `coverage.sh` and `measure.py`. Until then, the commands in AGENTS.md.
 
 ---
 
