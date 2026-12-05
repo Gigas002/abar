@@ -1,25 +1,83 @@
-//! Start-up and the running bar: the layout, painting, input and the loop over
-//! `abar-wayland`.
+//! Start-up: the modules' tasks, the compositor, and the loop with its real ports.
 
+use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
+use std::sync::Arc;
 
+use abar_gui_ui::{IconCache, IconLookupMode};
+use libabar::model::BarSpec;
+use libabar::modules::{Mailbox, ModuleConfigs};
+
+use crate::error::RunError;
+use crate::screens::bar::BarScreen;
+use crate::screens::bar::view::Painter;
 use crate::settings::Settings;
+use crate::ui::{self, Ports};
 
-mod bar;
-mod error;
-mod hit_test;
-mod input;
-mod layout;
-mod paint;
-#[cfg(feature = "tray")]
-mod tray_icon;
+mod ports;
 
+use ports::{ClockModule, MailboxFeed, SpawnCommands, SystemTimer, WaylandShell};
+
+/// Runs the bar until every bar is closed or abar is signalled; logs why it failed.
 pub fn run(settings: Settings) -> ExitCode {
-    match bar::run_bar(settings.bar, settings.modules) {
+    match start(settings.bar, settings.modules) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             tracing::error!(%err, "Wayland session ended with an error");
             ExitCode::from(1)
         }
     }
+}
+
+/// Starts the modules' tasks, connects, and runs the loop. Exec scripts are stopped on
+/// every way out.
+fn start(spec: BarSpec, modules: ModuleConfigs) -> Result<(), RunError> {
+    let runtime = libabar::spawn::ensure_runtime()?;
+
+    let io_err = |source| RunError::Io {
+        path: "wakeup socket".into(),
+        source,
+    };
+    let (wakeup_rx, wakeup_tx) = UnixStream::pair().map_err(io_err)?;
+    wakeup_rx.set_nonblocking(true).map_err(io_err)?;
+    let mailbox = Arc::new(Mailbox::new(wakeup_tx).map_err(io_err)?);
+
+    let shell = abar_wayland::Shell::connect()?;
+
+    let icon_mode = if spec.style.icon_prefer_theme {
+        IconLookupMode::PreferTheme
+    } else {
+        IconLookupMode::Exact
+    };
+    #[allow(
+        unused_mut,
+        reason = "the tray is taken out only with the tray feature"
+    )]
+    let mut tasks = libabar::tasks::start(runtime, modules, &spec.layout, &mailbox);
+
+    let mut screen = BarScreen::new(
+        spec,
+        #[cfg(feature = "tray")]
+        tasks.tray.take(),
+    );
+    let mut painter = Painter::new(IconCache::with_mode(icon_mode));
+    let mut shell = WaylandShell::new(shell, wakeup_rx);
+    let mut feed = MailboxFeed::new(mailbox);
+    let mut clock = ClockModule::new(
+        #[cfg(feature = "clock")]
+        tasks.clock.clone(),
+    );
+    let result = ui::run(
+        &mut screen,
+        &mut painter,
+        Ports {
+            shell: &mut shell,
+            feed: &mut feed,
+            commands: &mut SpawnCommands,
+            timer: &SystemTimer,
+            clock: &mut clock,
+        },
+    );
+    drop(tasks);
+    result
 }

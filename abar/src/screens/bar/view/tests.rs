@@ -1,7 +1,21 @@
-use crate::app::layout::compute_bar;
-use crate::app::paint::{FontContext, paint_bar, paint_computed};
-use abar_gui_ui::IconCache;
+use abar_gui_ui::{IconCache, RenderError};
 use libabar::model::{BarColors, BarLayout, BarSpec, BarStyle, Island, Segment};
+
+use super::{FontContext, Frame, Painter, paint_computed};
+use crate::screens::bar::view_model::{ComputedBar, compute_bar};
+
+/// A bar laid out and painted, at scale 1, without hover.
+struct Painted {
+    frame: Frame,
+    computed: ComputedBar,
+}
+
+fn paint_bar(spec: &BarSpec, width: u32, icons: IconCache) -> Result<Painted, RenderError> {
+    let mut painter = Painter::new(icons);
+    let computed = painter.layout(spec, width)?;
+    let frame = painter.paint_bar(spec, &computed, None, None, 1.0)?;
+    Ok(Painted { frame, computed })
+}
 
 fn test_spec(layout: BarLayout) -> BarSpec {
     BarSpec::new(
@@ -67,8 +81,8 @@ fn transparent_gap_between_regions() {
             segments: vec![Segment::new("r", "R")],
         }],
     });
-    let mut icons = IconCache::with_dirs(vec![], "hicolor");
-    let painted = paint_bar(&spec, 600, &mut icons).expect("paint");
+    let icons = IconCache::with_dirs(vec![], "hicolor");
+    let painted = paint_bar(&spec, 600, icons).expect("paint");
     let computed = &painted.computed;
     let frame = &painted.frame;
 
@@ -94,8 +108,8 @@ fn icon_segment_paints_non_transparent_pixels() {
         }],
         ..BarLayout::default()
     });
-    let mut icons = IconCache::with_dirs(vec![icon_base], "hicolor");
-    let painted = paint_bar(&spec, 400, &mut icons).expect("paint");
+    let icons = IconCache::with_dirs(vec![icon_base], "hicolor");
+    let painted = paint_bar(&spec, 400, icons).expect("paint");
     let frame = &painted.frame;
     let island = &painted.computed.islands[0];
     let seg = &island.segments[0];
@@ -122,8 +136,8 @@ fn markup_foreground_reaches_pixels() {
         }],
         ..BarLayout::default()
     });
-    let mut icons = IconCache::with_dirs(vec![], "hicolor");
-    let painted = paint_bar(&spec, 400, &mut icons).expect("paint");
+    let icons = IconCache::with_dirs(vec![], "hicolor");
+    let painted = paint_bar(&spec, 400, icons).expect("paint");
     let frame = &painted.frame;
     let seg = &painted.computed.islands[0].segments[0];
 
@@ -141,67 +155,29 @@ fn markup_foreground_reaches_pixels() {
 }
 
 #[test]
-fn the_model_becomes_the_design_system_s_values() {
-    use abar_gui_ui::Shows;
+fn popups_wait_for_the_font_the_bar_loads() {
+    let spec = test_spec(BarLayout::default());
+    let mut painter = Painter::new(IconCache::with_dirs(vec![], "hicolor"));
+    let rows = vec!["one".to_owned(), "a longer row".to_owned()];
+    assert_eq!(painter.measure_rows(&rows, &spec.style), None);
+    let none = painter.paint_rows(&rows, &spec.style, &spec.colors, None, 20.0, 1.0);
+    assert!(none.expect("no error").is_none());
+    let err = painter.paint_bar(
+        &spec,
+        &compute_bar(&spec, 100, &|_, _| (1.0, 1.0)),
+        None,
+        None,
+        1.0,
+    );
+    assert_eq!(err.unwrap_err().to_string(), "render error: no font loaded");
 
-    use crate::app::paint::{look, palette, pills};
-    use libabar::model::DisplayMode;
-
-    let mut spec = test_spec(BarLayout {
-        left: vec![Island {
-            segments: vec![
-                Segment::new("a", "<b>a</b>").with_markup(),
-                Segment::icon_only("b", "b-icon"),
-                Segment {
-                    icon_name: Some("c-icon".into()),
-                    display_mode: DisplayMode::IconText,
-                    ..Segment::new("c", "c")
-                },
-            ],
-        }],
-        ..BarLayout::default()
-    });
-    spec.colors.hover_background = Some([1, 2, 3, 4]);
-    let p = palette(&spec.colors);
-    assert_eq!(
-        (p.background, p.foreground),
-        (spec.colors.background, spec.colors.foreground)
-    );
-    assert_eq!(
-        (p.hover_background, p.active_background),
-        (Some([1, 2, 3, 4]), None)
-    );
-    let l = look(&spec.style);
-    assert_eq!(
-        (
-            l.font_size,
-            l.island_padding_x,
-            l.island_padding_y,
-            l.island_radius,
-            l.segment_gap
-        ),
-        (14.0, 10.0, 4.0, 8.0, 6.0)
-    );
-    let font = FontContext::new("sans-serif", 14.0).unwrap();
-    let computed = compute_bar(&spec, 600, &|t, _| font.measure(t));
-    let pills = pills(&computed);
-    let island = &computed.islands[0];
-    assert_eq!(
-        (pills[0].x, pills[0].y, pills[0].width, pills[0].height),
-        (island.x, island.y, island.width, island.height)
-    );
-    let shows: Vec<_> = pills[0].segments.iter().map(|s| s.shows).collect();
-    assert_eq!(shows, [Shows::Label, Shows::Icon, Shows::IconLabel]);
-    let a = &pills[0].segments[0];
-    assert_eq!(
-        (a.label.as_str(), a.markup, a.icon.as_deref()),
-        ("<b>a</b>", true, None)
-    );
-    assert_eq!(pills[0].segments[1].icon.as_deref(), Some("b-icon"));
-    let placed = &island.segments[2];
-    let c = &pills[0].segments[2];
-    assert_eq!(
-        (c.x, c.y, c.width, c.height),
-        (placed.x, placed.y, placed.width, placed.height)
-    );
+    painter.layout(&spec, 400).expect("font");
+    let (width, height, row_height) = painter.measure_rows(&rows, &spec.style).expect("measured");
+    assert!(width > 0 && row_height > 0.0);
+    assert_eq!(height, (row_height * 2.0).ceil() as u32);
+    let frame = painter
+        .paint_rows(&rows, &spec.style, &spec.colors, Some(1), row_height, 2.0)
+        .expect("painted")
+        .expect("a frame");
+    assert_eq!(frame.width, abar_gui_ui::scaled_size(width, 2.0));
 }

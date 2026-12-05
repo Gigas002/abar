@@ -24,5 +24,31 @@ pub enum Error {
     InvalidHexRgba(#[from] abar_gui_ui::tokens::color::ParseHexRgbaError),
 }
 
+/// Why the bar stopped with an error.
+#[derive(Debug, Error)]
+pub enum RunError {
+    /// The compositor connection.
+    #[error(transparent)]
+    Shell(#[from] abar_wayland::ShellError),
+
+    /// Drawing a frame.
+    #[error(transparent)]
+    Render(#[from] abar_gui_ui::RenderError),
+
+    /// The modules' runtime.
+    #[error(transparent)]
+    Domain(#[from] libabar::AbarError),
+
+    /// Reading or writing `path` failed.
+    #[error("failed to read {path}: {source}")]
+    Io {
+        /// The file or socket.
+        path: std::path::PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
 #[cfg(test)]
 mod tests;

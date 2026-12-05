@@ -24,9 +24,7 @@ The code predates these rules; the refactor that brings it here comes next (the 
 2026-12-05). Until it lands, this is what differs. Nothing here excuses new code from a rule:
 new code follows the rules, and a change that touches an item below moves it toward them.
 
-- **GUI** (§4.1): abar's loop (`abar/src/app/bar`) calls `abar-wayland` directly and holds the layout, hit-testing and painting in `app/`; it becomes screens as state + `view_model/` + `view/`, reaching the platform, the mailbox, the commands and the clock through ports; UI tests by layer (§7.8).
 - **Tooling** from the template: `scripts/gates.sh` (with the `crates` gate, `scripts/check_crates.py`), `stress.sh`, `coverage.sh` and `measure.py`. Until then, the commands in AGENTS.md.
-- **Tests**: hand-written fakes at ports (§7.7) wherever a test needs time, input, a terminal or a service.
 
 ---
 
@@ -373,7 +371,7 @@ Tests must never touch the user's real files, services or network:
 - `abar/tests/live.rs` runs the `abar` binary in a **headless sway**
   (`WLR_BACKENDS=headless`, its own `XDG_RUNTIME_DIR`), clicks it with a
   `zwlr_virtual_pointer_v1` and reads back what it drew with `grim`; this is
-  what covers the Wayland event loop (`abar-wayland` and abar's `app/`). The tests skip
+  what covers `abar-wayland` and abar's real ports (`app/`); the loop itself is tested with fakes (`ui/`). The tests skip
   themselves when `sway` or `grim` is missing, unless `ABAR_LIVE_TESTS=1`
   (set in CI), and never touch the session they are started from.
 

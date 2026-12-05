@@ -6,8 +6,13 @@ mod cli;
 mod config;
 mod error;
 mod logger;
+mod screens;
 mod settings;
+#[cfg(test)]
+mod testing;
 mod theme;
+mod ui;
+mod widgets;
 
 use std::process::ExitCode;
 

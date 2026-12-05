@@ -72,7 +72,7 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
       282 outputs are identical.
 - [x] 1.4 `abar-wayland`: the surfaces, popups and their events. Done when the live
       screens and commands are identical.
-- [ ] 1.5 abar: the loop with its ports, `screens/bar` as state + view model + view, the
+- [x] 1.5 abar: the loop with its ports, `screens/bar` as state + view model + view, the
       start-up. Done when the live screens and commands are identical.
 - [ ] 1.6 The template's scripts and the `crates` gate in CI; AGENTS.md's commands; §0's
       Migration pending emptied.
@@ -93,3 +93,9 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
   `apply_update` and `TrayLayout`; libabar has no workspace or Wayland dependency left.
   The 36 live outputs, the 282 render outputs and five start-up failures identical; 14
   new tests (180 in all).
+- 1.5: abar's `ui/` loop over five ports (shell, feed, commands, timer, clock module),
+  with real ones in `app/ports` and fakes in `testing.rs`; `screens/bar` as state
+  (events in, requests out), `view_model/` (layout, hit-testing, `command_at`, the
+  design system's values) and `view/` (`Painter`); `widgets/tray_icon`; `RunError` in
+  `error`. Clicks are now tested without spawning. The 36 live outputs, the 282 render
+  outputs and five start-up failures identical; 29 new tests (209 in all).

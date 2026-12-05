@@ -124,3 +124,18 @@ headless, which a second frontend would share; the icon lookup needs the design 
 which libabar may not use. **Cost**: libabar's public API loses `run_bar`, `layout`,
 `hit_test`, `render` and `wayland` (a breaking change for the published crate, in the
 CHANGELOG).
+
+### The bar's screen answers events with requests
+
+**Decision**: `screens/bar`'s `BarScreen` takes the compositor's events and returns
+`Request`s (paint a bar or every bar, open or paint a tooltip or menu, close a popup, run
+a command, act where the pointer is), which `ui/` carries out in order through its ports:
+the shell, the modules' feed, commands, the time and the clock module. Popups the shell
+opens come back to the screen (`tooltip_opened`, `menu_opened`), and so does each bar's
+layout (`laid_out`). A bar going away is the loop's to check against the shell
+(`bar_gone`). The font and the icons live in the view's `Painter`. **Why**: the state is
+tested without a compositor, fonts or time (15 tests), and the loop with fakes at its
+ports (11 tests), as ARCHITECTURE.md §7.8 asks; the order of requests keeps the
+compositor seeing what it saw before (the live golden is identical). **Alternatives**:
+the screen calling the ports itself (its tests would need every fake); the loop deciding
+(no screen to test).

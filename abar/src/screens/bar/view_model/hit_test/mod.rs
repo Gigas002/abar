@@ -1,4 +1,8 @@
-use crate::app::layout::{ComputedBar, PlacedSegment};
+//! The segment under the pointer, and the command a click or wheel step runs there.
+
+use libabar::PointerAction;
+
+use super::layout::{ComputedBar, PlacedSegment};
 
 fn point_in_rect(x: f64, y: f64, rx: f64, ry: f64, rw: f64, rh: f64) -> bool {
     x >= rx && x < rx + rw && y >= ry && y < ry + rh
@@ -48,6 +52,11 @@ pub fn hit_test(computed: &ComputedBar, x: f64, y: f64) -> Option<&PlacedSegment
         }
     }
     None
+}
+
+/// The command `action` runs on the segment under `(x, y)`, if it has one.
+pub fn command_at(computed: &ComputedBar, x: f64, y: f64, action: PointerAction) -> Option<&str> {
+    hit_test(computed, x, y)?.events.command_for(action)
 }
 
 #[cfg(test)]
