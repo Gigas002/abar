@@ -4,9 +4,12 @@ use jiff::fmt::strtime;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 
+/// The clock's formats and time zones; a right click and the wheel cycle them.
 #[derive(Debug, Clone)]
 pub struct ClockConfig {
+    /// `strftime` formats; the first shows first.
     pub formats: Vec<String>,
+    /// Time zones; none means the system's.
     pub timezones: Vec<TimeZone>,
 }
 
@@ -72,6 +75,7 @@ pub struct ClockState {
 }
 
 impl ClockState {
+    /// The clock of `config`, at its first format and time zone.
     pub fn new(config: ClockConfig) -> Self {
         Self {
             config,

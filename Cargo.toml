@@ -1,5 +1,5 @@
 [workspace]
-members = ["libabar", "abar"]
+members = ["libabar", "abar-gui-ui", "abar-wayland", "abar"]
 resolver = "3"
 
 [workspace.package]
@@ -10,3 +10,10 @@ description = "Minimalistic wayland-native bar, rendered with vello_cpu and parl
 keywords = ["wayland", "bar", "vello", "parley", "waybar"]
 repository = "https://github.com/Gigas002/abar"
 version = "0.3.0"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[profile.release]
+strip = true

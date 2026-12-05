@@ -8,6 +8,10 @@ repository.workspace = true
 keywords.workspace = true
 description.workspace = true
 
+
+[lints]
+workspace = true
+
 [[bin]]
 name = "abar"
 path = "src/main.rs"
@@ -20,9 +24,11 @@ tray = ["libabar/tray"]
 workspaces = ["libabar/workspaces"]
 window = ["libabar/window"]
 mpris = ["libabar/mpris"]
-svg = ["libabar/svg"]
+svg = ["abar-gui-ui/svg"]
 
 [dependencies]
+abar-gui-ui = { path = "../abar-gui-ui" }
+abar-wayland = { path = "../abar-wayland" }
 clap = { version = "4", features = ["derive"] }
 libabar = { path = "../libabar" }
 serde = { version = "1", features = ["derive"] }
@@ -33,6 +39,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
+abar-gui-ui = { path = "../abar-gui-ui", features = ["testing"] }
 rustix = { version = "1", features = ["process"] }
 tempfile = "3"
 wayland-client = "0.31"

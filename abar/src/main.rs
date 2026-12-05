@@ -1,12 +1,18 @@
-#![forbid(unsafe_code)]
+//! abar: a Wayland bar. Reads the config and theme, resolves the settings, and runs the
+//! bar until it is closed or signalled.
 
 mod app;
 mod cli;
 mod config;
 mod error;
 mod logger;
+mod screens;
 mod settings;
+#[cfg(test)]
+mod testing;
 mod theme;
+mod ui;
+mod widgets;
 
 use std::process::ExitCode;
 

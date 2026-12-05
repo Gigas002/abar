@@ -53,3 +53,66 @@ fn script_lines_may_carry_a_tooltip() {
         None
     );
 }
+
+mod apply_update {
+    use crate::model::{BarLayout, DisplayMode, Island, Segment};
+    use crate::modules::{ModuleUpdate, apply_update};
+
+    fn layout() -> BarLayout {
+        BarLayout {
+            left: vec![Island {
+                segments: vec![Segment::new("window", "window")],
+            }],
+            ..BarLayout::default()
+        }
+    }
+
+    fn update(text: &str, icon: Option<&str>) -> ModuleUpdate {
+        ModuleUpdate {
+            icon: icon.map(Into::into),
+            tooltip: Some("tip".into()),
+            ..ModuleUpdate::markup("window", text)
+        }
+    }
+
+    #[test]
+    fn an_update_reaches_its_module_s_segment() {
+        let mut bar = layout();
+        assert!(apply_update(&mut bar, update("<b>t</b>", None), |_| true));
+        let seg = &bar.left[0].segments[0];
+        assert_eq!((seg.label.as_str(), seg.use_markup), ("<b>t</b>", true));
+        assert_eq!(seg.tooltip.as_deref(), Some("tip"));
+        assert_eq!(seg.display_mode, DisplayMode::TextOnly);
+        assert!(!apply_update(
+            &mut bar,
+            ModuleUpdate::text("clock", "12:00"),
+            |_| true
+        ));
+    }
+
+    #[test]
+    fn the_same_update_twice_changes_nothing() {
+        let mut bar = layout();
+        assert!(apply_update(&mut bar, update("t", Some("i")), |_| true));
+        assert!(!apply_update(&mut bar, update("t", Some("i")), |_| true));
+    }
+
+    #[test]
+    fn an_icon_shows_only_when_it_can_be_drawn() {
+        let mut bar = layout();
+        apply_update(&mut bar, update("t", Some("found")), |name| name == "found");
+        let seg = &bar.left[0].segments[0];
+        assert_eq!(seg.display_mode, DisplayMode::IconText);
+        assert_eq!(seg.icon_name.as_deref(), Some("found"));
+        apply_update(&mut bar, update("", Some("found")), |_| true);
+        assert_eq!(bar.left[0].segments[0].display_mode, DisplayMode::IconOnly);
+        apply_update(&mut bar, update("", Some("missing")), |name| {
+            name == "found"
+        });
+        let seg = &bar.left[0].segments[0];
+        assert_eq!(
+            (seg.display_mode, seg.icon_name.clone()),
+            (DisplayMode::TextOnly, None)
+        );
+    }
+}

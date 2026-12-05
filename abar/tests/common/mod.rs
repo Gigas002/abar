@@ -2,7 +2,9 @@
 //! `grim` to read back what it drew.
 //!
 //! Each test starts its own sway in a private runtime directory, so tests run
-//! in parallel and never touch the session they are started from. Without
+//! in parallel and never touch the session they are started from. At most one
+//! sway per two CPUs runs at once, across every test process (a [`Slot`]), so
+//! the waits below time a compositor, not a saturated machine. Without
 //! `sway` or `grim` the tests are skipped, unless `ABAR_LIVE_TESTS=1` (as in
 //! CI), where that is a failure.
 
@@ -67,6 +69,41 @@ pub struct Sway {
     runtime: tempfile::TempDir,
     display: String,
     ipc: PathBuf,
+    /// Held until sway is gone (fields drop after `Drop::drop`).
+    _slot: Slot,
+}
+
+/// One of a few lock files in cargo's temp directory for these tests: holding one is
+/// permission to run a sway. Waiting for it is not timed.
+struct Slot(std::fs::File);
+
+impl Slot {
+    fn take() -> Self {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+        let slots = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(2));
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        let open = |i: usize| {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(dir.join(format!("live-slot-{i}")))
+                .expect("a slot file")
+        };
+        for i in 0..slots {
+            let file = open(i);
+            if file.try_lock().is_ok() {
+                return Self(file);
+            }
+        }
+        // All taken: queue on one, spread by process and test.
+        let i = (std::process::id() as usize + NEXT.fetch_add(1, Ordering::Relaxed)) % slots;
+        let file = open(i);
+        file.lock().expect("a slot");
+        Self(file)
+    }
 }
 
 impl Sway {
@@ -77,6 +114,7 @@ impl Sway {
             eprintln!("skipped: sway and grim are needed for live tests");
             return None;
         }
+        let slot = Slot::take();
         let runtime = tempfile::Builder::new()
             .prefix("abar-live")
             .tempdir()
@@ -114,6 +152,7 @@ impl Sway {
             child,
             display: String::new(),
             ipc: PathBuf::new(),
+            _slot: slot,
             runtime,
         };
         let dir = sway.runtime.path().to_owned();

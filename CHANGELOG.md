@@ -28,6 +28,9 @@
 
 ### Changed
 
+- The renderer, the icons and the colors moved from `libabar` into a new crate, `abar-gui-ui`, which draws from plain values (`Palette`, `Look`, `Pill`); the bar and its popups look the same. Its debug logs name it (`abar_gui_ui`).
+- The Wayland connection moved from `libabar` into a new crate, `abar-wayland`, and the loop, the layout and the painting into the `abar` binary; `libabar` is headless and no longer exports `run_bar`, `layout`, `hit_test`, `render` or `wayland`. It gains `tasks` (the modules' start-up), `modules::apply_update` and the tray's `TrayLayout`. The bar behaves the same; its Wayland debug logs name `abar_wayland`, the others `abar::ui` and `abar::screens`.
+- The template's scripts (`scripts/gates.sh` with the `crates` gate, `stress.sh`, `coverage.sh`, `measure.py`); CI checks the crate rules; release builds are stripped.
 - A config or theme with a syntax or type error, or a `--config`/`--theme`
   file that does not exist, now stops abar with the location of the problem
   instead of silently using the defaults. `font_size` must be in (0, 512].
@@ -51,7 +54,7 @@
 - Tray items with an unknown `status` are shown like `Active` instead of
   making the whole tray line unreadable.
 - Dependencies updated to their latest releases: `vello_cpu` 0.4, `parley`
-  0.13 and `resvg` 0.50 (rendered output is unchanged).
+  0.14 and `resvg` 0.50 (rendered output is unchanged).
 
 - Rendering migrated from Cairo + Pango to `vello_cpu` (rasterization) and
   `parley` (text shaping/layout); the build no longer needs cairo, pango or

@@ -9,6 +9,7 @@ pub enum VisibilityMode {
 }
 
 impl VisibilityMode {
+    /// `monitor_specific`, or every monitor for anything else.
     pub fn parse(s: &str) -> Self {
         match s {
             "monitor_specific" => Self::MonitorSpecific,
@@ -20,6 +21,7 @@ impl VisibilityMode {
 /// Runtime configuration for the workspaces module passed into the Wayland run loop.
 #[derive(Debug, Clone, Default)]
 pub struct WorkspacesConfig {
+    /// Which workspaces the script lists.
     pub visibility_mode: VisibilityMode,
     /// Pango-compatible foreground color (`#rrggbb`) for the active workspace.
     pub active_color: Option<String>,
