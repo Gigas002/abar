@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::{Config, Layout, config_dir_from_env, events::events_for_module, layout::LayoutEntry};
+use super::{Config, config_dir_from_env, layout::LayoutEntry};
 
 const MINIMAL: &str = r#"
 [base]
@@ -183,66 +183,6 @@ fn default_config_path_appends_config_toml() {
         dir.join("config.toml"),
         PathBuf::from("/cfg/abar/config.toml")
     );
-}
-
-#[test]
-fn to_bar_layout_uses_builtin_segment_labels() {
-    let layout = Layout {
-        left: Some(vec![LayoutEntry::Module("keyboard".into())]),
-        center: Some(vec![LayoutEntry::Module("workspaces".into())]),
-        right: Some(vec![LayoutEntry::Module("clock".into())]),
-    };
-    let bar = layout.to_bar_layout(None);
-    assert_eq!(bar.left[0].segments[0].label, "kb");
-    assert_eq!(bar.center[0].segments[0].label, "ws");
-    assert_eq!(bar.right[0].segments[0].label, "clock");
-}
-
-#[test]
-fn to_bar_layout_nested_group_is_one_island() {
-    let layout = Layout {
-        right: Some(vec![LayoutEntry::Group(vec![
-            "tray".into(),
-            "clock".into(),
-        ])]),
-        ..Layout::default()
-    };
-    let bar = layout.to_bar_layout(None);
-    assert_eq!(bar.right.len(), 1);
-    assert_eq!(bar.right[0].segments.len(), 2);
-    assert_eq!(bar.right[0].segments[0].module_id, "tray");
-    assert_eq!(bar.right[0].segments[0].label, "tray");
-    assert_eq!(bar.right[0].segments[1].label, "clock");
-}
-
-#[test]
-fn events_for_module_reads_builtin_and_custom_tables() {
-    let cfg = parse(EXAMPLE_CONFIG);
-    assert_eq!(
-        events_for_module(&cfg, "clock").on_left_click.as_deref(),
-        Some("$TERMINAL -e calendar-tui")
-    );
-    assert_eq!(
-        events_for_module(&cfg, "system_info")
-            .on_left_click
-            .as_deref(),
-        Some("$TERMINAL -e btm")
-    );
-    assert!(
-        events_for_module(&cfg, "workspaces")
-            .on_left_click
-            .is_none()
-    );
-}
-
-#[test]
-fn layout_module_names_in_order() {
-    let layout = Layout {
-        left: Some(vec![LayoutEntry::Module("a".into())]),
-        center: Some(vec![LayoutEntry::Group(vec!["b".into(), "c".into()])]),
-        right: Some(vec![LayoutEntry::Module("d".into())]),
-    };
-    assert_eq!(layout.module_names_in_order(), vec!["a", "b", "c", "d"]);
 }
 
 #[test]

@@ -71,6 +71,7 @@ impl FontContext {
         })
     }
 
+    /// The width and height of `text`, plain.
     pub fn measure(&self, text: &str) -> (f64, f64) {
         size_of(&self.layout(text, false))
     }

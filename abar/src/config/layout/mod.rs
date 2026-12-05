@@ -105,3 +105,6 @@ fn builtin_label(module: &str) -> String {
         other => other.into(),
     }
 }
+
+#[cfg(test)]
+mod tests;

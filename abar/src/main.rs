@@ -1,4 +1,5 @@
-#![forbid(unsafe_code)]
+//! abar: a Wayland bar. Reads the config and theme, resolves the settings, and runs the
+//! bar until it is closed or signalled.
 
 mod app;
 mod cli;

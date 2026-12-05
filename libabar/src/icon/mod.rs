@@ -47,6 +47,8 @@ pub struct IconCache {
 }
 
 impl IconCache {
+    /// Looks up icons in the default directories (`default_search_dirs`) and the
+    /// `XDG_ICON_THEME` theme (`hicolor` when unset), exactly.
     pub fn new() -> Self {
         let theme_name = std::env::var("XDG_ICON_THEME").unwrap_or_else(|_| "hicolor".to_string());
         Self {
@@ -132,6 +134,7 @@ impl IconCache {
         self.entries.len()
     }
 
+    /// Whether nothing was looked up yet.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

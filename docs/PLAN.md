@@ -67,7 +67,7 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
 ### 1. The layered architecture
 
 - [x] 1.1 Dependencies updated (parley 0.14), dependabot grouped (ee2eb06).
-- [ ] 1.2 Workspace lints; public items documented; module folders; crate READMEs.
+- [x] 1.2 Workspace lints; public items documented; module folders; crate READMEs.
 - [ ] 1.3 `abar-gui-ui`: the renderer, icons and colors, on plain values. Done when the
       282 outputs are identical.
 - [ ] 1.4 `abar-wayland`: the surfaces, popups and their events. Done when the live
@@ -80,3 +80,6 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
 ## Progress
 
 - 1.1 ee2eb06: parley 0.13 to 0.14; all 282 render outputs identical.
+- 1.2: workspace lints (`missing_docs`, `unsafe_code` forbidden); 140 public items
+  documented; `error`, `tray::ipc` and config's `events`, `layout` and `modules` in
+  folders with their tests beside them; 7 new tests (147 in all); crate READMEs.

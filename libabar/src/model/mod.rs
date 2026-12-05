@@ -1,37 +1,49 @@
 /// A single item in a custom module's popup submenu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubmenuItemConfig {
+    /// The item's text.
     pub content: String,
+    /// The shell command picking it runs.
     pub action: String,
 }
 
 /// Optional shell commands for pointer actions on a module segment.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SegmentEvents {
+    /// Run on a left click.
     pub on_left_click: Option<String>,
+    /// Run on a right click.
     pub on_right_click: Option<String>,
+    /// Run on a middle click.
     pub on_middle_click: Option<String>,
+    /// Run once per wheel notch up.
     pub on_scroll_up: Option<String>,
+    /// Run once per wheel notch down.
     pub on_scroll_down: Option<String>,
 }
 
 impl SegmentEvents {
+    /// The left click's command.
     pub fn on_left_click(&self) -> Option<&str> {
         self.on_left_click.as_deref()
     }
 
+    /// The right click's command.
     pub fn on_right_click(&self) -> Option<&str> {
         self.on_right_click.as_deref()
     }
 
+    /// The middle click's command.
     pub fn on_middle_click(&self) -> Option<&str> {
         self.on_middle_click.as_deref()
     }
 
+    /// The command for a notch up.
     pub fn on_scroll_up(&self) -> Option<&str> {
         self.on_scroll_up.as_deref()
     }
 
+    /// The command for a notch down.
     pub fn on_scroll_down(&self) -> Option<&str> {
         self.on_scroll_down.as_deref()
     }
@@ -40,8 +52,10 @@ impl SegmentEvents {
 /// Whether a segment paints its icon, its text label, or both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DisplayMode {
+    /// The label only.
     #[default]
     TextOnly,
+    /// The icon only.
     IconOnly,
     /// The icon, then the label (set when an exec script sends both).
     IconText,
@@ -50,11 +64,15 @@ pub enum DisplayMode {
 /// One module segment inside a grouped island.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
+    /// The module it shows: `clock`, a custom module's name, `tray:<app id>`, …
     pub module_id: String,
+    /// The text shown.
     pub label: String,
     /// FreeDesktop icon name; required when `display_mode` is `IconOnly`.
     pub icon_name: Option<String>,
+    /// Icon, text or both.
     pub display_mode: DisplayMode,
+    /// The commands its clicks and wheel run.
     pub events: SegmentEvents,
     /// When true, `label` is treated as Pango markup (e.g. `<span foreground="…">…</span>`).
     pub use_markup: bool,
@@ -106,21 +124,27 @@ impl Segment {
 /// Rounded background region with one or more segments (left to right).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Island {
+    /// Its segments, left to right.
     pub segments: Vec<Segment>,
 }
 
 /// Three logical bar regions; each entry is one island.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BarLayout {
+    /// Islands at the left edge.
     pub left: Vec<Island>,
+    /// Islands centered.
     pub center: Vec<Island>,
+    /// Islands at the right edge.
     pub right: Vec<Island>,
 }
 
 /// Colors in **BGRA** byte order for `WL_SHM_FORMAT_ARGB8888` buffers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct BarColors {
+    /// Islands' background.
     pub background: [u8; 4],
+    /// Text.
     pub foreground: [u8; 4],
     /// Island background when the pointer is hovering over it.
     pub hover_background: Option<[u8; 4]>,
@@ -131,14 +155,23 @@ pub struct BarColors {
 /// Spacing and typography for layout and paint.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BarStyle {
+    /// The font family.
     pub font_name: String,
+    /// The font size, in points.
     pub font_size: f64,
+    /// Space between the screen's edges and the outer islands.
     pub bar_padding_x: f64,
+    /// Space above and below the islands.
     pub bar_padding_y: f64,
+    /// Space between an island's sides and its segments.
     pub island_padding_x: f64,
+    /// Space above and below an island's text.
     pub island_padding_y: f64,
+    /// An island's corner radius.
     pub island_radius: f64,
+    /// Space between islands.
     pub island_gap: f64,
+    /// Space between segments of one island.
     pub segment_gap: f64,
     /// When `true`, prefer the user's icon theme even if it requires stripping
     /// trailing `-` segments from icon names (e.g. `-mute-symbolic`). When `false`
@@ -166,12 +199,16 @@ impl Default for BarStyle {
 /// Fully resolved bar description for one paint pass.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BarSpec {
+    /// The colors.
     pub colors: BarColors,
+    /// Fonts and spacing.
     pub style: BarStyle,
+    /// What is shown where.
     pub layout: BarLayout,
 }
 
 impl BarSpec {
+    /// A bar of `layout`, drawn in `colors` and `style`.
     pub fn new(colors: BarColors, style: BarStyle, layout: BarLayout) -> Self {
         Self {
             colors,
@@ -180,3 +217,6 @@ impl BarSpec {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

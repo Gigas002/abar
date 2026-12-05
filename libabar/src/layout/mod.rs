@@ -3,47 +3,74 @@ use crate::model::{BarSpec, BarStyle, DisplayMode, Island, Segment};
 /// Measured island before placement on the bar.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IslandMetrics {
+    /// Width, padding included.
     pub width: f64,
+    /// Height, padding included.
     pub height: f64,
+    /// Each segment's width, in order.
     pub segment_widths: Vec<f64>,
 }
 
 /// Island ready to paint with absolute coordinates.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedIsland {
+    /// Left edge, from the bar's left.
     pub x: f64,
+    /// Top edge, from the bar's top.
     pub y: f64,
+    /// Width.
     pub width: f64,
+    /// Height.
     pub height: f64,
+    /// Its segments, left to right.
     pub segments: Vec<PlacedSegment>,
 }
 
+/// A segment placed on the bar: what it shows and does, and where.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedSegment {
+    /// The module it shows (`Segment::module_id`).
     pub module_id: String,
+    /// The text.
     pub label: String,
+    /// The icon, by name or path.
     pub icon_name: Option<String>,
+    /// Icon, text or both.
     pub display_mode: DisplayMode,
+    /// The commands its clicks and wheel run.
     pub events: crate::model::SegmentEvents,
+    /// Whether `label` is Pango markup.
     pub use_markup: bool,
+    /// Its menu; empty for none.
     pub submenu: Vec<crate::model::SubmenuItemConfig>,
+    /// Its tooltip, lines split on `\n`.
     pub tooltip: Option<String>,
+    /// Left edge, from the bar's left.
     pub x: f64,
+    /// Top edge, from the bar's top.
     pub y: f64,
+    /// Width.
     pub width: f64,
+    /// Height.
     pub height: f64,
 }
 
+/// A bar laid out: its size and its islands, in logical pixels.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComputedBar {
+    /// Width.
     pub width: u32,
+    /// Height: the tallest island and the bar's padding.
     pub height: u32,
+    /// Every island, left region first.
     pub islands: Vec<PlacedIsland>,
 }
 
 /// One bar region's islands and their measured sizes.
 pub struct RegionLayout<'a> {
+    /// The region's islands.
     pub islands: &'a [Island],
+    /// Their sizes, in the same order.
     pub metrics: &'a [IslandMetrics],
 }
 

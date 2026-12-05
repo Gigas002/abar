@@ -18,16 +18,22 @@ use super::shape::rounded_rect;
 /// buffer (physical) pixels: the logical size times the scale it was painted at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
+    /// Width, in pixels.
     pub width: u32,
+    /// Height, in pixels.
     pub height: u32,
+    /// Bytes per row.
     pub stride: i32,
+    /// The pixels, BGRA, row by row.
     pub data: Vec<u8>,
 }
 
 /// Frame buffer plus layout geometry for hit-testing pointer input.
 #[derive(Debug, Clone)]
 pub struct PaintOutput {
+    /// The pixels.
     pub frame: Frame,
+    /// Where each island and segment landed.
     pub computed: ComputedBar,
 }
 

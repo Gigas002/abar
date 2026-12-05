@@ -3,6 +3,7 @@ use serde::Deserialize;
 /// JSON record emitted by the keyboard exec script.
 #[derive(Deserialize)]
 pub struct KeyboardData {
+    /// The layout's name, as shown.
     pub label: String,
 }
 

@@ -2,10 +2,13 @@
 
 use thiserror::Error;
 
+/// Why a color string is not `#RRGGBBAA`.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ParseHexRgbaError {
+    /// No leading `#`, or not exactly eight digits.
     #[error("expected `#RRGGBBAA` (leading `#` and exactly 8 hex digits)")]
     InvalidFormat,
+    /// A digit that is not hexadecimal.
     #[error("non-hex digit in color string")]
     InvalidDigit,
 }

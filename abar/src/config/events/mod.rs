@@ -62,3 +62,6 @@ pub fn apply_module_events(layout: &mut libabar::BarLayout, config: &Config) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

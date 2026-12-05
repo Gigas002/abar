@@ -23,3 +23,6 @@ pub enum Error {
     #[error(transparent)]
     InvalidHexRgba(#[from] libabar::color::ParseHexRgbaError),
 }
+
+#[cfg(test)]
+mod tests;

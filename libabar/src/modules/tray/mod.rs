@@ -1,6 +1,7 @@
 use crate::icon::IconCache;
 use crate::model::SegmentEvents;
 
+/// What the tray script prints.
 pub mod ipc;
 
 /// Whether the icons an app ships (its SNI `IconThemePath`) are used.

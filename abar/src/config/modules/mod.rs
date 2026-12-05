@@ -92,3 +92,6 @@ pub enum AppIconTheme {
     Prefer,
     Never,
 }
+
+#[cfg(test)]
+mod tests;

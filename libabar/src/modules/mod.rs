@@ -10,6 +10,7 @@ use serde::Deserialize;
 /// Unknown fields are silently ignored so scripts can include extra metadata.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ScriptLine {
+    /// The text shown.
     pub text: String,
     /// When true, `text` is treated as Pango markup.
     #[serde(default)]
@@ -88,12 +89,15 @@ pub struct Mailbox {
 /// Everything posted since the last [`Mailbox::take`].
 #[derive(Debug, Default)]
 pub struct Pending {
+    /// The latest update of each module, in the order they first came.
     pub modules: Vec<ModuleUpdate>,
+    /// The tray's latest items.
     #[cfg(feature = "tray")]
     pub tray: Option<Vec<tray::ipc::MinimalTrayItem>>,
 }
 
 impl Pending {
+    /// Whether nothing was posted.
     pub fn is_empty(&self) -> bool {
         #[cfg(feature = "tray")]
         if self.tray.is_some() {
@@ -115,6 +119,7 @@ impl Mailbox {
         })
     }
 
+    /// Posts `update`, replacing an unread one for the same module, and wakes the loop.
     pub fn post(&self, update: ModuleUpdate) {
         {
             let mut pending = self.lock();
@@ -130,6 +135,7 @@ impl Mailbox {
         self.wake();
     }
 
+    /// Posts the tray's items, replacing unread ones, and wakes the loop.
     #[cfg(feature = "tray")]
     pub fn post_tray(&self, items: Vec<tray::ipc::MinimalTrayItem>) {
         self.lock().tray = Some(items);
@@ -142,10 +148,12 @@ impl Mailbox {
         self.wake();
     }
 
+    /// Whether a stop was asked for.
     pub fn quit_requested(&self) -> bool {
         self.quit.load(Ordering::Relaxed)
     }
 
+    /// Everything posted since the last call.
     pub fn take(&self) -> Pending {
         std::mem::take(&mut *self.lock())
     }
@@ -179,30 +187,42 @@ pub fn truncate_title(title: &str, max_length: usize) -> String {
 /// Per-module runtime configuration passed into the Wayland run loop.
 #[derive(Debug, Default)]
 pub struct ModuleConfigs {
+    /// The clock, when on.
     #[cfg(feature = "clock")]
     pub clock: Option<clock::ClockConfig>,
+    /// The keyboard layout, when on.
     #[cfg(feature = "keyboard")]
     pub keyboard: Option<keyboard::KeyboardConfig>,
+    /// The workspaces, when on.
     #[cfg(feature = "workspaces")]
     pub workspaces: Option<workspaces::WorkspacesConfig>,
+    /// The focused window's title, when on.
     #[cfg(feature = "window")]
     pub window: Option<window::WindowConfig>,
+    /// The media player, when on.
     #[cfg(feature = "mpris")]
     pub mpris: Option<mpris::MprisConfig>,
+    /// The tray, when on.
     #[cfg(feature = "tray")]
     pub tray: Option<tray::TrayConfig>,
 }
 
+/// The clock: formats and time zones.
 #[cfg(feature = "clock")]
 pub mod clock;
+/// The keyboard layout, from a script.
 #[cfg(feature = "keyboard")]
 pub mod keyboard;
+/// The media player, from a script.
 #[cfg(feature = "mpris")]
 pub mod mpris;
+/// The tray, from a script (`trayd`): items, icons, tooltips.
 #[cfg(feature = "tray")]
 pub mod tray;
+/// The focused window's title, from a script.
 #[cfg(feature = "window")]
 pub mod window;
+/// The workspaces, from a script.
 #[cfg(feature = "workspaces")]
 pub mod workspaces;
 

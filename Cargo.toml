@@ -10,3 +10,7 @@ description = "Minimalistic wayland-native bar, rendered with vello_cpu and parl
 keywords = ["wayland", "bar", "vello", "parley", "waybar"]
 repository = "https://github.com/Gigas002/abar"
 version = "0.3.0"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
