@@ -189,3 +189,16 @@ for c in $(git rev-list --reverse b484a0a..HEAD); do
     cargo test --workspace --all-features || echo "FAILED: $c"
 done
 ```
+
+## 10. Audit pass after the architecture refactor (2026-12-07)
+
+Covers what the refactor wrote or moved (abar-gui-ui, abar-wayland, the loop and the screens
+in the binary, the live tests' sway slots) and what it noted for the audit. Gates green at
+the three feature levels (168, 168 and 209 tests); `scripts/stress.sh 20`: 20 × 6 binaries,
+0 failures; coverage 83.22 % of lines.
+
+| Finding | Severity | Status |
+| ------- | -------- | ------ |
+| `deploy.yml` publishes libabar, whose API lost `run_bar`, `layout`, `hit_test`, `render` and `wayland`. The CHANGELOG says so, the version is 0.3.0 (a minor bump past 0.2.0), and libabar depends on neither new crate, so it still publishes alone. | — | OK |
+
+Nothing else was found.
