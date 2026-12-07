@@ -53,7 +53,7 @@
   workspace label formatter (`format_label`, `workspace_at_x`, …) is removed.
 - Tray items with an unknown `status` are shown like `Active` instead of
   making the whole tray line unreadable.
-- Dependencies updated to their latest releases: `vello_cpu` 0.4, `parley`
+- Dependencies updated to their latest releases: `vello_cpu` 0.5, `parley`
   0.14 and `resvg` 0.50 (rendered output is unchanged).
 
 - Rendering migrated from Cairo + Pango to `vello_cpu` (rasterization) and

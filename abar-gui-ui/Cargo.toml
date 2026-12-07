@@ -22,7 +22,7 @@ parley = "0.14"
 resvg = { version = "0.50", optional = true }
 thiserror = "2"
 tracing = "0.1"
-vello_cpu = "0.4"
+vello_cpu = "0.5"
 
 [dev-dependencies]
 tempfile = "3"
