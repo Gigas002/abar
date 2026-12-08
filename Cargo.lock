@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "abar"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "abar-gui-ui",
  "abar-wayland",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "abar-gui-ui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "parley",
  "resvg",
@@ -36,7 +36,7 @@ dependencies = [
 
 [[package]]
 name = "abar-wayland"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rustix",
  "tempfile",
@@ -767,7 +767,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libabar"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "jiff",
  "rustix",
