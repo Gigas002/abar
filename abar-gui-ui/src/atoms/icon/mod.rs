@@ -433,8 +433,12 @@ pub fn load_svg(path: &Path, size: u32) -> Result<Option<Pixmap>, RenderError> {
         path: path.to_path_buf(),
         source,
     })?;
-    let tree = resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default())
-        .map_err(|e| RenderError::Render(format!("svg parse {}: {e}", path.display())))?;
+    let tree = resvg::usvg::Tree::from_data(
+        &data,
+        &resvg::usvg::Options::default(),
+        &resvg::usvg::Resolvers::default(),
+    )
+    .map_err(|e| RenderError::Render(format!("svg parse {}: {e}", path.display())))?;
 
     let svg_w = tree.size().width();
     let svg_h = tree.size().height();

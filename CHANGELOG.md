@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Dependencies updated to their latest releases, including `resvg` 0.51.
+
 ## [0.3.0] — 08.12.2026
 
 ### Added
