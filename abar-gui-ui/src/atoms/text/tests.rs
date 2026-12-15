@@ -32,3 +32,36 @@ fn text_with_newlines_stays_one_line_high() {
     assert_eq!(font.measure_markup("<b>a</b>&#10;<i>b</i>").1, one);
     assert_eq!(single_line("a\nb\u{85}c"), "a b\u{a0}c");
 }
+
+#[test]
+fn fallback_scripts_keep_consistent_line_height() {
+    let font = FontContext::new("sans-serif", 16.0).expect("font");
+    let (_, base) = font.measure("Hello");
+    for text in [
+        "日本語テスト",
+        "Hello — 日本語",
+        "𝐇𝐎𝐋𝐋𝐎𝐖 𝐊𝐍𝐈𝐆𝐇𝐓 + 𝐒𝐈𝐋𝐊𝐒𝐎𝐍𝐆 𝐎𝐒𝐓",
+    ] {
+        assert_eq!(font.measure(text).1, base, "{text:?}");
+    }
+}
+
+#[test]
+fn mathematical_alphanumeric_symbols_do_not_render_as_notdef() {
+    let font = FontContext::new("DejaVu Sans", 16.0).expect("font");
+    let layout = font.layout("𝐇𝐎𝐋𝐋𝐎𝐖 𝐊𝐍𝐈𝐆𝐇𝐓", false);
+    let glyph_ids: Vec<u32> = layout
+        .lines()
+        .flat_map(|line| line.items())
+        .filter_map(|item| match item {
+            parley::PositionedLayoutItem::GlyphRun(gr) => Some(gr),
+            _ => None,
+        })
+        .flat_map(|gr| gr.positioned_glyphs().map(|g| g.id))
+        .collect();
+    assert!(!glyph_ids.is_empty());
+    assert!(
+        glyph_ids.iter().all(|&id| id != 0),
+        "unexpected .notdef glyphs: {glyph_ids:?}"
+    );
+}
