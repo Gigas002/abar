@@ -4,7 +4,7 @@ use std::cell::{RefCell, RefMut};
 use parley::PositionedLayoutItem;
 use parley::{
     FontFamily, FontFamilyName, FontStyle, FontWeight, FontWidth, GenericFamily, Layout,
-    LayoutContext, StyleProperty,
+    LayoutContext, LineHeight, StyleProperty,
 };
 use vello_cpu::kurbo::{Affine, Rect};
 use vello_cpu::{Glyph, RenderContext, Resources};
@@ -53,6 +53,9 @@ pub struct FontContext {
     style: FontStyle,
     width: FontWidth,
     size_px: f32,
+    /// Single-line height of the primary font, used so fallback fonts (CJK, emoji, math)
+    /// do not grow the bar or individual islands.
+    line_height_px: f32,
     fonts: RefCell<parley::FontContext>,
     layouts: RefCell<LayoutContext<TextBrush>>,
     resources: RefCell<Resources>,
@@ -62,20 +65,46 @@ impl FontContext {
     /// `font_name` is a Pango-style description (`"Family[, Family…] [Style…]"`); a trailing size
     /// in the description is ignored in favour of `font_size` (points).
     pub fn new(font_name: &str, font_size: f64) -> Result<Self, RenderError> {
-        let desc = parse_description(font_name);
+        let mut desc = parse_description(font_name);
         if desc.families.is_empty() {
             return Err(RenderError::Render(format!(
                 "no font family in description {font_name:?}"
             )));
         }
+        // Append generic system fallbacks so characters missing from the primary font
+        // (e.g. Mathematical Alphanumeric Symbols, symbols, emoji) resolve through fontconfig
+        // rather than rendering as missing glyphs.
+        for fallback in [GenericFamily::SansSerif, GenericFamily::Emoji] {
+            let entry = FontFamilyName::Generic(fallback);
+            if !desc.families.contains(&entry) {
+                desc.families.push(entry);
+            }
+        }
+        let size_px = font_size as f32 * PT_TO_PX;
+        let mut fonts = parley::FontContext::new();
+        let mut layouts: LayoutContext<TextBrush> = LayoutContext::new();
+        let line_height_px = {
+            let mut builder = layouts.ranged_builder(&mut fonts, " ", 1.0, true);
+            builder.push_default(StyleProperty::FontFamily(FontFamily::List(Cow::Borrowed(
+                &desc.families,
+            ))));
+            builder.push_default(StyleProperty::FontSize(size_px));
+            builder.push_default(StyleProperty::FontWeight(desc.weight));
+            builder.push_default(StyleProperty::FontStyle(desc.style));
+            builder.push_default(StyleProperty::FontWidth(desc.width));
+            let mut layout = builder.build(" ");
+            layout.break_all_lines(None);
+            layout.height()
+        };
         Ok(Self {
             families: desc.families,
             weight: desc.weight,
             style: desc.style,
             width: desc.width,
-            size_px: font_size as f32 * PT_TO_PX,
-            fonts: RefCell::new(parley::FontContext::new()),
-            layouts: RefCell::new(LayoutContext::new()),
+            size_px,
+            line_height_px,
+            fonts: RefCell::new(fonts),
+            layouts: RefCell::new(layouts),
             resources: RefCell::new(Resources::new()),
         })
     }
@@ -116,6 +145,9 @@ impl FontContext {
             &self.families,
         ))));
         builder.push_default(StyleProperty::FontSize(self.size_px));
+        builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(
+            self.line_height_px,
+        )));
         builder.push_default(StyleProperty::FontWeight(self.weight));
         builder.push_default(StyleProperty::FontStyle(self.style));
         builder.push_default(StyleProperty::FontWidth(self.width));
@@ -272,6 +304,7 @@ fn family_name(name: &str) -> FontFamilyName<'_> {
         "fantasy" => Some(GenericFamily::Fantasy),
         "system-ui" => Some(GenericFamily::SystemUi),
         "emoji" => Some(GenericFamily::Emoji),
+        "math" => Some(GenericFamily::Math),
         _ => None,
     };
     generic.map_or(FontFamilyName::named(name), FontFamilyName::Generic)
@@ -279,15 +312,19 @@ fn family_name(name: &str) -> FontFamilyName<'_> {
 
 /// Turn a comma-separated family list from markup into a CSS family list.
 fn family_css(list: &str) -> String {
-    list.split(',')
+    let mut parts: Vec<String> = list
+        .split(',')
         .map(str::trim)
         .filter(|f| !f.is_empty())
         .map(|f| match family_name(f) {
             FontFamilyName::Generic(g) => g.to_string(),
             FontFamilyName::Named(n) => format!("\"{}\"", n.replace('"', "")),
         })
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect();
+    if !parts.iter().any(|p| !p.starts_with('"')) {
+        parts.push(GenericFamily::SansSerif.to_string());
+    }
+    parts.join(", ")
 }
 
 /// Draw a shaped layout with its top-left corner at (`x`, `y`).
