@@ -301,3 +301,19 @@ across the bar's thickness. **Why**: the user asked for layers and the four posi
 **Alternatives**: rotating the horizontal layout (unreadable text), or a side bar that
 lays its segments out side by side (too wide). **Cost**: a second layout pass to keep.
 
+
+## 2026-12-22 A side bar keeps its first width
+
+**Decision** (the user, after seeing the side bars in a headless sway): a left or right
+bar without `width` takes its widest island's width at its first layout and keeps it, and
+a label wider than its island ends in "…" (markup labels, which a cut could split, are
+clipped to their slot). Refines the entry above, where `width` absent followed the widest
+island on every repaint and a wider label was drawn past its island. **Why**: following
+the widest island resized the bar, and made the compositor re-tile every window, each
+time the focused window's title changed (244 to 602 pixels for one long title). **How**
+(internal): `BarScreen` keeps each bar's first vertical width and the frontend passes it
+to `compute_bar`; a segment down a side is no wider than its island less its padding; the
+painter cuts plain labels by a binary search on their characters. **Alternatives**:
+growing only (a single long title widens the bar for good), or a default width (wrong for
+every font size). **Cost**: a bar's width depends on what it shows when it first draws;
+`width` fixes it.
