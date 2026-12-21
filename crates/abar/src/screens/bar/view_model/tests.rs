@@ -64,7 +64,7 @@ fn the_model_becomes_the_design_system_s_values() {
         (14.0, 10.0, 4.0, 8.0, 6.0)
     );
     let font = FontContext::new("sans-serif", 14.0).unwrap();
-    let computed = compute_bar(&spec, 600, &|t, _| font.measure(t));
+    let computed = compute_bar(&spec, 600, None, &|t, _| font.measure(t));
     let pills = pills(&computed);
     let island = &computed.islands[0];
     assert_eq!(

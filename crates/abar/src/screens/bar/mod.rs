@@ -159,6 +159,9 @@ struct BarView {
     id: BarId,
     length: u32,
     computed: Option<ComputedBar>,
+    /// A side bar's width from its first layout, kept so it does not resize (and the
+    /// compositor re-tile its windows) whenever a label changes.
+    side_width: Option<f64>,
 }
 
 /// The bar's state.
@@ -217,9 +220,17 @@ impl BarScreen {
         }
     }
 
+    /// The width `bar` keeps down a side when the config sets none: its first layout's.
+    pub fn side_width(&self, bar: BarId) -> Option<f64> {
+        self.view(bar)?.side_width
+    }
+
     /// `bar` was laid out as `computed` to be painted.
     pub fn laid_out(&mut self, bar: BarId, computed: ComputedBar) {
         if let Some(view) = self.bars.iter_mut().find(|b| b.id == bar) {
+            if computed.vertical && view.side_width.is_none() {
+                view.side_width = Some(f64::from(computed.width));
+            }
             view.computed = Some(computed);
         }
     }
@@ -281,6 +292,7 @@ impl BarScreen {
                         id: bar,
                         length,
                         computed: None,
+                        side_width: None,
                     }),
                 }
                 out.push(Request::Paint {

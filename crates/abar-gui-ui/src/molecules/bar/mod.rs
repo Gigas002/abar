@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use vello_cpu::kurbo::{Affine, Rect};
+use vello_cpu::kurbo::{Affine, Rect, Shape};
 use vello_cpu::peniko::ImageSampler;
 use vello_cpu::{Image, ImageSource, RenderContext};
 
@@ -178,10 +178,56 @@ fn draw_segment_text(
 ) {
     let layout = font.layout(&seg.label, seg.markup);
     let tw = f64::from(layout.width());
+    if tw <= seg.width + 0.5 {
+        let th = f64::from(layout.height());
+        let tx = seg.x + (seg.width - tw) / 2.0;
+        let ty = seg.y + (seg.height - th) / 2.0;
+        draw_layout(ctx, font, &layout, tx, ty, palette.foreground, scale);
+        return;
+    }
+    // Wider than its slot (a side bar narrower than the label): plain text ends in "…";
+    // markup, whose spans a cut could split, is clipped to the slot instead.
+    let clip = Rect::new(seg.x, seg.y, seg.x + seg.width, seg.y + seg.height).to_path(0.1);
+    ctx.push_clip_layer(&clip);
+    let layout = if seg.markup {
+        layout
+    } else {
+        font.layout(&ellipsized(font, &seg.label, seg.width), false)
+    };
     let th = f64::from(layout.height());
-    let tx = seg.x + (seg.width - tw) / 2.0;
     let ty = seg.y + (seg.height - th) / 2.0;
-    draw_layout(ctx, font, &layout, tx, ty, palette.foreground, scale);
+    draw_layout(ctx, font, &layout, seg.x, ty, palette.foreground, scale);
+    ctx.pop_layer();
+}
+
+/// The longest start of `text` that fits `width` with "…" after it ("…" alone if none).
+pub(crate) fn ellipsized(font: &FontContext, text: &str, width: f64) -> String {
+    // The byte end of each character, in order.
+    let ends: Vec<usize> = text
+        .char_indices()
+        .map(|(i, _)| i)
+        .skip(1)
+        .chain(std::iter::once(text.len()))
+        .collect();
+    let fits = |n: usize| {
+        let cut = ends.get(n.wrapping_sub(1)).copied().unwrap_or(0);
+        let candidate = format!("{}…", text[..cut].trim_end());
+        (
+            f64::from(font.layout(&candidate, false).width()) <= width,
+            candidate,
+        )
+    };
+    // Binary search the number of leading characters kept: 0..=ends.len().
+    let (mut lo, mut hi) = (0, ends.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if fits(mid).0 {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    fits(lo).1
 }
 
 /// Paint an icon centered within the segment rect.

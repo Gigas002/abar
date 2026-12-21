@@ -11,8 +11,9 @@ theme = "theme.toml"
 # The layer-shell layer it is drawn in: "background", "bottom", "top" (default) or
 # "overlay" (over fullscreen windows too).
 # layer = "top"
-# A left or right bar's width, in pixels; without it, its widest island's. Labels wider
-# than the bar are cut.
+# A left or right bar's width, in pixels; without it, its widest island's when it is first
+# drawn, kept after (so it does not resize as labels change). Labels wider than the bar
+# end in "…".
 # width = 48
 
 # Icon lookup configuration.

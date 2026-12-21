@@ -240,7 +240,8 @@ pub struct BarPlacement {
     /// The layer.
     pub layer: BarLayer,
     /// A left or right bar's width, logical; `None` for its widest island and the bar's
-    /// padding. A top or bottom bar's height always follows its islands.
+    /// padding at its first layout, kept after. A top or bottom bar's height always
+    /// follows its islands.
     pub width: Option<f64>,
 }
 

@@ -6,7 +6,7 @@ use abar_core::modules::{ModuleUpdate, Pending};
 use abar_gui_ui::IconCache;
 use abar_wayland::{BarId, Button, Event, PopupId, Target};
 
-use super::view_model::compute_bar;
+use super::view_model::{ComputedBar, compute_bar};
 use super::{BarScreen, Highlight, Menu, Request, TOOLTIP_DELAY, Tooltip};
 use crate::testing::{FakeClock, pending, spec};
 
@@ -76,13 +76,13 @@ fn screen() -> BarScreen {
 }
 
 fn lay_out(screen: &mut BarScreen) {
-    let computed = compute_bar(screen.spec(), 800, &measure);
+    let computed = compute_bar(screen.spec(), 800, None, &measure);
     screen.laid_out(BAR, computed);
 }
 
 /// The middle of segment `idx`.
 fn at(screen: &BarScreen, idx: usize) -> (f64, f64) {
-    let computed = compute_bar(screen.spec(), 800, &measure);
+    let computed = compute_bar(screen.spec(), 800, None, &measure);
     let seg = &computed.islands[0].segments[idx];
     (seg.x + seg.width / 2.0, seg.y + seg.height / 2.0)
 }
@@ -541,4 +541,43 @@ fn a_side_bar_is_as_long_as_the_compositor_makes_it_tall() {
         Instant::now(),
     );
     assert_eq!(screen.length(BAR), Some(700));
+}
+
+#[test]
+fn a_side_bar_keeps_its_first_width_as_its_labels_change() {
+    let placed = spec(BarLayout::default()).with_placement(abar_core::BarPlacement {
+        edge: abar_core::BarEdge::Left,
+        ..Default::default()
+    });
+    let mut screen = BarScreen::new(
+        placed,
+        #[cfg(feature = "tray")]
+        None,
+    );
+    screen.handle(
+        Event::Configure {
+            bar: BAR,
+            width: 0,
+            height: 700,
+        },
+        Instant::now(),
+    );
+    assert_eq!(screen.side_width(BAR), None, "not laid out yet");
+    let laid = |width| ComputedBar {
+        width,
+        height: 700,
+        islands: Vec::new(),
+        vertical: true,
+    };
+    screen.laid_out(BAR, laid(120));
+    assert_eq!(screen.side_width(BAR), Some(120.0));
+    screen.laid_out(BAR, laid(400));
+    assert_eq!(screen.side_width(BAR), Some(120.0), "the first width stays");
+}
+
+#[test]
+fn a_top_bar_keeps_no_side_width() {
+    let mut screen = screen();
+    lay_out(&mut screen);
+    assert_eq!(screen.side_width(BAR), None);
 }

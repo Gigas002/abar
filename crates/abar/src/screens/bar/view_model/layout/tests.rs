@@ -140,7 +140,7 @@ fn side_bar(width: Option<f64>) -> BarSpec {
 
 #[test]
 fn a_side_bar_stacks_its_regions_islands_and_segments() {
-    let bar = compute_bar(&side_bar(None), 600, &fixed_measure);
+    let bar = compute_bar(&side_bar(None), 600, None, &fixed_measure);
     assert!(bar.vertical);
     assert_eq!(bar.height, 600, "the compositor's length");
     // The widest stacked segment ("abcdef", 48) and its island's and the bar's padding.
@@ -169,16 +169,44 @@ fn a_side_bar_stacks_its_regions_islands_and_segments() {
 
 #[test]
 fn a_side_bar_s_width_can_be_set_and_cuts_what_is_wider() {
-    let bar = compute_bar(&side_bar(Some(30.0)), 600, &fixed_measure);
+    let bar = compute_bar(&side_bar(Some(30.0)), 600, None, &fixed_measure);
     assert_eq!(bar.width, 30);
     let wide = &bar.islands[0].segments[1];
-    assert_eq!(wide.width, 22.0, "no wider than its island");
-    assert_eq!(wide.x, 4.0);
+    // The island is 22 wide (30 less 4 each side) and pads 5 each side.
+    assert_eq!(
+        wide.width, 12.0,
+        "no wider than its island less its padding"
+    );
+    assert_eq!(wide.x, 4.0 + 5.0);
+}
+
+#[test]
+fn a_side_bar_keeps_the_width_it_is_given_when_its_config_sets_none() {
+    let bar = compute_bar(&side_bar(None), 600, Some(40.0), &fixed_measure);
+    assert_eq!(bar.width, 40, "not its widest island's 66");
+    assert_eq!(
+        bar.islands[0].segments[1].width,
+        40.0 - 2.0 * 4.0 - 2.0 * 5.0
+    );
+}
+
+#[test]
+fn a_configured_side_bar_width_wins_over_the_kept_one() {
+    let bar = compute_bar(&side_bar(Some(30.0)), 600, Some(40.0), &fixed_measure);
+    assert_eq!(bar.width, 30);
+}
+
+#[test]
+fn a_top_bar_ignores_a_side_width() {
+    let spec = side_bar(None).with_placement(abar_core::BarPlacement::default());
+    let bar = compute_bar(&spec, 600, Some(40.0), &fixed_measure);
+    assert!(!bar.vertical);
+    assert_eq!(bar.width, 600);
 }
 
 #[test]
 fn a_side_bar_hits_the_segment_level_with_the_pointer() {
-    let bar = compute_bar(&side_bar(None), 600, &fixed_measure);
+    let bar = compute_bar(&side_bar(None), 600, None, &fixed_measure);
     let second = &bar.islands[0].segments[1];
     // In the island's padding beside the segment, but in its rows.
     let hit = super::super::hit_test(&bar, 5.0, second.y + 1.0).expect("a segment");

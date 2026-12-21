@@ -140,8 +140,8 @@ pub fn layout_regions(
 
 /// Lay out islands down a side bar `bar_height` tall: the top, center and bottom regions
 /// (the layout's left, center and right), each island the bar's width less its padding
-/// and its segments stacked, centred across it. `bar_width` `None` is the widest island's
-/// need and the bar's padding.
+/// and its segments stacked, centred across it, each no wider than its island less its
+/// padding. `bar_width` `None` is the widest island's need and the bar's padding.
 pub fn layout_column(
     bar_height: u32,
     bar_width: Option<f64>,
@@ -237,11 +237,13 @@ fn place_island_vertical(
     segments: &[Segment],
 ) -> PlacedIsland {
     let mut seg_y = y + style.island_padding_y;
+    let inner_w = (width - 2.0 * island_pad_x(metric, style)).max(1.0);
     let placed_segments = segments
         .iter()
         .zip(metric.segment_widths.iter().zip(&metric.segment_heights))
         .map(|(segment, (&seg_w, &seg_h))| {
-            let seg_w = seg_w.min(width);
+            // No wider than the island less its side padding: the painter ellipsizes the rest.
+            let seg_w = seg_w.min(inner_w);
             let placed = placed_segment(segment, x + (width - seg_w) / 2.0, seg_y, seg_w, seg_h);
             seg_y += seg_h + style.segment_gap;
             placed
@@ -349,13 +351,16 @@ fn place_island(
 }
 
 /// Measure all islands and run the layout pass for `spec` on a bar `length` long: its
-/// width at the top or bottom, its height down a side.
+/// width at the top or bottom, its height down a side. A side bar is `side_width` wide
+/// when its spec sets no width: the width it was first laid out at, so it does not resize
+/// (and the compositor re-tile) as its labels change.
 ///
 /// `measure(text, is_markup)` returns `(width, height)` in pixels.  When `is_markup` is true the
 /// text contains Pango markup and measurement must use `set_markup`; otherwise `set_text` is used.
 pub fn compute_bar(
     spec: &BarSpec,
     length: u32,
+    side_width: Option<f64>,
     measure: &impl Fn(&str, bool) -> (f64, f64),
 ) -> ComputedBar {
     let left_metrics = spec
@@ -380,7 +385,7 @@ pub fn compute_bar(
     if spec.placement.edge.is_vertical() {
         return layout_column(
             length,
-            spec.placement.width,
+            spec.placement.width.or(side_width),
             &spec.style,
             RegionLayout {
                 islands: &spec.layout.left,

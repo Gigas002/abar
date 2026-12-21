@@ -46,7 +46,7 @@ pub struct Base {
     pub layer: Option<String>,
     /// The screen edge: `top` (default), `bottom`, `left` or `right`.
     pub position: Option<String>,
-    /// A left or right bar's width; its widest island when absent.
+    /// A left or right bar's width; when absent, its widest island at its first layout.
     pub width: Option<f64>,
 }
 

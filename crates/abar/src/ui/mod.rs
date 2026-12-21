@@ -304,7 +304,9 @@ impl Loop<'_, '_> {
             return Ok(());
         };
         let spec = self.screen.spec();
-        let computed = self.painter.layout(spec, length)?;
+        let computed = self
+            .painter
+            .layout(spec, length, self.screen.side_width(bar))?;
         let highlight = self.screen.highlight(bar);
         let scale = self.ports.shell.scale(bar);
         let frame =
