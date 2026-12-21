@@ -1,7 +1,5 @@
 //! What can end the connection.
 
-use std::path::PathBuf;
-
 use thiserror::Error;
 
 #[cfg(test)]
@@ -18,13 +16,16 @@ pub enum ShellError {
     #[error("Wayland protocol error: {0}")]
     Protocol(String),
 
-    /// Shared memory for a buffer could not be made.
-    #[error("failed to read {path}: {source}")]
-    Io {
-        /// Where.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
+    /// The compositor lacks a global abar needs.
+    #[error("the compositor lacks {global}: {reason}")]
+    Missing {
+        /// The global's interface.
+        global: &'static str,
+        /// Why binding it failed.
+        reason: String,
     },
+
+    /// A shared-memory buffer could not be made or shown.
+    #[error("shared-memory buffer: {0}")]
+    Shm(String),
 }

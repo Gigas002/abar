@@ -1,16 +1,36 @@
-//! The connection's state: bound globals, outputs, one layer surface per output, popups,
-//! and the protocol's events turned into [`Event`]s. Requests the bar decides on
-//! (painting, popups, removing a bar) are made by [`Shell`](crate::Shell).
+//! The connection's state: the globals smithay-client-toolkit binds, one layer surface per
+//! output, popups, and the protocol's events turned into [`Event`]s. Requests the bar
+//! decides on (painting, popups, removing a bar) are made by [`Shell`](crate::Shell).
+//!
+//! sctk handles the registry, outputs, the seat and pointer, layer and xdg surfaces
+//! (acknowledging their configures), shared memory and the cursor shape. Raw dispatch is
+//! left for what it doesn't wrap: fractional scaling, the viewporter, and the keyboard
+//! (sctk's needs xkbcommon; abar only reads Esc).
 
-use std::os::fd::AsFd;
-
+use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
+use smithay_client_toolkit::error::GlobalError;
+use smithay_client_toolkit::globals::{GlobalData, ProvidesBoundGlobal};
+use smithay_client_toolkit::output::{OutputHandler, OutputState};
+use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
+use smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager;
+use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
+use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
+use smithay_client_toolkit::shell::WaylandSurface;
+use smithay_client_toolkit::shell::wlr_layer::{
+    Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
+    LayerSurfaceConfigure,
+};
+use smithay_client_toolkit::shell::xdg::popup::{Popup as XdgPopup, PopupConfigure, PopupHandler};
+use smithay_client_toolkit::shm::slot::{Buffer, SlotPool};
+use smithay_client_toolkit::shm::{Shm, ShmHandler};
+use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 use tracing::debug;
 use wayland_client::protocol::wl_keyboard::{self, KeyState};
-use wayland_client::protocol::wl_pointer::{self, Axis, ButtonState};
-use wayland_client::protocol::{
-    wl_buffer, wl_compositor, wl_output, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
+use wayland_client::protocol::{wl_output, wl_pointer, wl_seat, wl_shm, wl_surface};
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
+use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{
+    Shape, WpCursorShapeDeviceV1,
 };
-use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
     wp_fractional_scale_v1::{self, WpFractionalScaleV1},
@@ -18,16 +38,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 use wayland_protocols::wp::viewporter::client::{
     wp_viewport::WpViewport, wp_viewporter::WpViewporter,
 };
-use wayland_protocols::xdg::shell::client::{
-    xdg_popup::{self, XdgPopup},
-    xdg_positioner::XdgPositioner,
-    xdg_surface::{self, XdgSurface},
-    xdg_wm_base::{self, XdgWmBase},
-};
-use wayland_protocols_wlr::layer_shell::v1::client::{
-    zwlr_layer_shell_v1::{Layer, ZwlrLayerShellV1},
-    zwlr_layer_surface_v1::{self, Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
-};
+use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
 
 use crate::error::ShellError;
 use crate::scroll::ScrollAccumulator;
@@ -40,28 +51,22 @@ const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
 
-/// A bound Wayland output, tracked so a bar can be created/destroyed for it.
-pub(crate) struct OutputInfo {
-    /// Registry global name; used to correlate `GlobalRemove` events and to
-    /// tie a `Bar` back to the output it was created for.
-    pub(crate) name: u32,
-    output: wl_output::WlOutput,
-    /// `wl_output.scale`: the integer scale buffers should be drawn at when
-    /// fractional scaling is not available.
-    pub(crate) scale: i32,
-}
+/// The shared-memory pool's first size: two 1920 × 32 bars at scale 2. It grows when a
+/// paint needs more.
+const INITIAL_POOL: usize = 2 * 3840 * 64 * 4;
+
+/// A buffer shown on a surface, and its width: reused for the next paint of the same size
+/// once the compositor has released it.
+pub(crate) type Shown = Option<(Buffer, i32)>;
 
 /// Per-output bar surface state. One `Bar` is created for each connected
 /// output so abar shows on every monitor instead of just one.
 pub(crate) struct Bar {
     /// Registry global name of the `wl_output` this bar is anchored to.
     pub(crate) output_name: u32,
-    pub(crate) surface: wl_surface::WlSurface,
-    pub(crate) layer_surface: ZwlrLayerSurfaceV1,
-    /// A configure that came before `wl_shm` was bound: `(width, serial)`.
-    pending_configure: Option<(u32, u32)>,
-    /// The buffer last attached; released buffers destroy themselves.
-    pub(crate) buffer: Option<wl_buffer::WlBuffer>,
+    output: wl_output::WlOutput,
+    pub(crate) layer: LayerSurface,
+    pub(crate) buffer: Shown,
     /// The logical height last shown; `None` until the first paint.
     pub(crate) shown_height: Option<u32>,
     /// Fractional scaling: the compositor's preferred scale for the surface,
@@ -69,6 +74,9 @@ pub(crate) struct Bar {
     pub(crate) fractional: Option<(WpFractionalScaleV1, WpViewport)>,
     /// `wp_fractional_scale_v1.preferred_scale`: the scale times 120.
     preferred_scale: Option<u32>,
+    /// The integer scale sctk tracks for the surface (`wl_surface.preferred_buffer_scale`,
+    /// or the outputs it is on), used without fractional scaling.
+    integer_scale: i32,
 }
 
 impl Bar {
@@ -77,11 +85,7 @@ impl Bar {
             fractional.destroy();
             viewport.destroy();
         }
-        self.layer_surface.destroy();
-        self.surface.destroy();
-        if let Some(buffer) = self.buffer {
-            buffer.destroy();
-        }
+        // The layer surface (and its wl_surface) and the buffer go with their drop.
     }
 }
 
@@ -89,27 +93,24 @@ impl Bar {
 pub(crate) struct Popup {
     pub(crate) id: PopupId,
     pub(crate) kind: PopupKind,
-    pub(crate) surface: wl_surface::WlSurface,
-    pub(crate) xdg_surface: XdgSurface,
     pub(crate) popup: XdgPopup,
     /// The bar it belongs to (a menu's keyboard focus is reset on close).
     pub(crate) bar: BarId,
-    pub(crate) buffer: Option<wl_buffer::WlBuffer>,
+    pub(crate) buffer: Shown,
     /// Sizes the buffer to the logical size when the scale is fractional.
     pub(crate) viewport: Option<WpViewport>,
 }
 
 impl Popup {
+    pub(crate) fn surface(&self) -> &wl_surface::WlSurface {
+        self.popup.wl_surface()
+    }
+
     pub(crate) fn destroy(self) {
         if let Some(viewport) = self.viewport {
             viewport.destroy();
         }
-        self.popup.destroy();
-        self.xdg_surface.destroy();
-        self.surface.destroy();
-        if let Some(buffer) = self.buffer {
-            buffer.destroy();
-        }
+        // The xdg_popup, xdg_surface and wl_surface go with the popup's drop.
     }
 }
 
@@ -129,20 +130,40 @@ fn fractional_objects(
     ))
 }
 
+/// `xdg_wm_base`, bound on its own: sctk's `XdgShell` also binds the decoration manager,
+/// which needs a window handler a bar has no use for. sctk answers its pings.
+pub(crate) struct WmBase(XdgWmBase);
+
+impl ProvidesBoundGlobal<XdgWmBase, 5> for WmBase {
+    fn bound_global(&self) -> Result<XdgWmBase, GlobalError> {
+        Ok(self.0.clone())
+    }
+}
+
+impl ProvidesBoundGlobal<XdgWmBase, 6> for WmBase {
+    fn bound_global(&self) -> Result<XdgWmBase, GlobalError> {
+        Ok(self.0.clone())
+    }
+}
+
 /// Everything bound and created, and the events not yet handed out.
-#[derive(Default)]
 pub(crate) struct State {
-    pub(crate) compositor: Option<wl_compositor::WlCompositor>,
-    pub(crate) shm: Option<wl_shm::WlShm>,
-    layer_shell: Option<ZwlrLayerShellV1>,
-    pub(crate) wm_base: Option<XdgWmBase>,
+    registry: RegistryState,
+    outputs: OutputState,
+    seats: SeatState,
+    pub(crate) compositor: CompositorState,
+    layer_shell: LayerShell,
+    shm: Shm,
+    /// One pool for every buffer: slots are reused once the compositor releases them.
+    pub(crate) pool: SlotPool,
+    pub(crate) xdg_shell: Option<WmBase>,
     pub(crate) viewporter: Option<WpViewporter>,
     fractional_scale: Option<WpFractionalScaleManagerV1>,
+    cursor_shape: Option<CursorShapeManager>,
     pub(crate) seat: Option<wl_seat::WlSeat>,
-    pointer: Option<wl_pointer::WlPointer>,
+    /// The pointer, and its cursor-shape device when the compositor has the protocol.
+    pointer: Option<(wl_pointer::WlPointer, Option<WpCursorShapeDeviceV1>)>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
-    /// Every currently bound output; used to spin up a `Bar` per monitor.
-    pub(crate) outputs: Vec<OutputInfo>,
     /// One bar per connected output.
     pub(crate) bars: Vec<Bar>,
     pub(crate) popups: Vec<Popup>,
@@ -154,82 +175,100 @@ pub(crate) struct State {
     pub(crate) events: Vec<Event>,
 }
 
-impl State {
-    /// Create a `Bar` for every known output that doesn't already have one.
-    /// No-op until the compositor and layer-shell globals are both bound.
-    fn create_bars_for_new_outputs(&mut self, qh: &QueueHandle<Self>) {
-        let Some(compositor) = self.compositor.clone() else {
-            return;
-        };
-        let Some(layer_shell) = self.layer_shell.clone() else {
-            return;
-        };
+/// A required global the compositor lacks.
+fn missing<E: std::fmt::Display>(global: &'static str) -> impl FnOnce(E) -> ShellError {
+    move |e| ShellError::Missing {
+        global,
+        reason: e.to_string(),
+    }
+}
 
+impl State {
+    /// Binds what abar needs from `globals`: the compositor, the layer shell and shared
+    /// memory are required; popups, fractional scaling and cursor shapes are used when
+    /// the compositor has them.
+    pub(crate) fn bind(
+        globals: &wayland_client::globals::GlobalList,
+        qh: &QueueHandle<Self>,
+    ) -> Result<Self, ShellError> {
+        let compositor = CompositorState::bind(globals, qh).map_err(missing("wl_compositor"))?;
+        let layer_shell = LayerShell::bind(globals, qh).map_err(missing("zwlr_layer_shell_v1"))?;
+        let shm = Shm::bind(globals, qh).map_err(missing("wl_shm"))?;
+        let pool = SlotPool::new(INITIAL_POOL, &shm).map_err(|e| ShellError::Shm(e.to_string()))?;
+        // sctk announces only seats that come later through `new_seat`.
+        let seats = SeatState::new(globals, qh);
+        let seat = seats.seats().next();
+        Ok(Self {
+            registry: RegistryState::new(globals),
+            outputs: OutputState::new(globals, qh),
+            seats,
+            compositor,
+            layer_shell,
+            shm,
+            pool,
+            xdg_shell: globals.bind(qh, 1..=6, GlobalData).ok().map(WmBase),
+            viewporter: globals.bind(qh, 1..=1, ()).ok(),
+            fractional_scale: globals.bind(qh, 1..=1, ()).ok(),
+            cursor_shape: CursorShapeManager::bind(globals, qh).ok(),
+            seat,
+            pointer: None,
+            keyboard: None,
+            bars: Vec::new(),
+            popups: Vec::new(),
+            next_popup: 0,
+            scroll: ScrollAccumulator::default(),
+            button_serial: 0,
+            events: Vec::new(),
+        })
+    }
+
+    /// A bar on `output` (registry name `name`, integer scale `scale`).
+    fn add_bar(
+        &mut self,
+        qh: &QueueHandle<Self>,
+        output: wl_output::WlOutput,
+        name: u32,
+        scale: i32,
+    ) {
+        if self.bars.iter().any(|b| b.output_name == name) {
+            return;
+        }
         // Reuse a previously-painted height as the initial exclusive zone so a
         // newly hotplugged monitor doesn't briefly show a 1px-tall bar.
         let initial_height = self.bars.iter().find_map(|b| b.shown_height).unwrap_or(1);
 
-        let output_names: Vec<u32> = self.outputs.iter().map(|o| o.name).collect();
-        for name in output_names {
-            if self.bars.iter().any(|b| b.output_name == name) {
-                continue;
-            }
-            let Some(output) = self.outputs.iter().find(|o| o.name == name) else {
-                continue;
-            };
+        let surface = self.compositor.create_surface(qh);
+        let fractional = fractional_objects(
+            self.viewporter.as_ref(),
+            self.fractional_scale.as_ref(),
+            &surface,
+            name,
+            qh,
+        );
+        let layer = self.layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Top,
+            Some("abar"),
+            Some(&output),
+        );
+        layer.set_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
+        layer.set_exclusive_zone(initial_height as i32);
+        layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        layer.set_size(0, initial_height);
+        layer.commit();
 
-            let surface = compositor.create_surface(qh, ());
-            let layer_surface = layer_shell.get_layer_surface(
-                &surface,
-                Some(&output.output),
-                Layer::Top,
-                "abar".into(),
-                qh,
-                name,
-            );
-
-            layer_surface.set_anchor(Anchor::Top | Anchor::Left | Anchor::Right);
-            layer_surface.set_exclusive_zone(initial_height as i32);
-            layer_surface.set_keyboard_interactivity(KeyboardInteractivity::None);
-            layer_surface.set_size(0, initial_height);
-
-            let fractional = fractional_objects(
-                self.viewporter.as_ref(),
-                self.fractional_scale.as_ref(),
-                &surface,
-                name,
-                qh,
-            );
-            surface.commit();
-
-            self.bars.push(Bar {
-                output_name: name,
-                surface,
-                layer_surface,
-                pending_configure: None,
-                buffer: None,
-                shown_height: None,
-                fractional,
-                preferred_scale: None,
-            });
-            debug!(output_name = name, "layer surface created for output");
-        }
-    }
-
-    /// Give bars created before both scaling globals were bound their
-    /// fractional-scale objects.
-    fn add_fractional_scaling(&mut self, qh: &QueueHandle<Self>) {
-        for bar in &mut self.bars {
-            if bar.fractional.is_none() {
-                bar.fractional = fractional_objects(
-                    self.viewporter.as_ref(),
-                    self.fractional_scale.as_ref(),
-                    &bar.surface,
-                    bar.output_name,
-                    qh,
-                );
-            }
-        }
+        self.bars.push(Bar {
+            output_name: name,
+            output,
+            layer,
+            buffer: None,
+            shown_height: None,
+            fractional,
+            preferred_scale: None,
+            integer_scale: scale.max(1),
+        });
+        debug!(output_name = name, "layer surface created for output");
     }
 
     pub(crate) fn bar(&self, id: BarId) -> Option<&Bar> {
@@ -237,91 +276,79 @@ impl State {
     }
 
     /// The scale bar `id` is drawn at: the compositor's preferred
-    /// fractional scale when it sends one, otherwise its output's integer
-    /// scale.
+    /// fractional scale when it sends one, otherwise the surface's integer scale.
     pub(crate) fn bar_scale(&self, id: BarId) -> f64 {
         let Some(bar) = self.bar(id) else {
             return 1.0;
         };
-        let output_scale = self
-            .outputs
-            .iter()
-            .find(|o| o.name == bar.output_name)
-            .map_or(1, |o| o.scale.max(1));
         match (&bar.fractional, bar.preferred_scale) {
             (Some(_), Some(scale)) if scale > 0 => f64::from(scale) / 120.0,
-            _ => f64::from(output_scale),
-        }
-    }
-
-    /// Acknowledge configures that came before `wl_shm`, and hand them out.
-    fn flush_pending_configures(&mut self) {
-        for bar in &mut self.bars {
-            let Some((width, serial)) = bar.pending_configure.take() else {
-                continue;
-            };
-            bar.layer_surface.ack_configure(serial);
-            self.events.push(Event::Configure {
-                bar: BarId(bar.output_name),
-                width,
-                late: true,
-            });
+            _ => f64::from(bar.integer_scale),
         }
     }
 
     /// What the pointer is over.
     fn target(&self, surface: &wl_surface::WlSurface) -> Target {
-        if let Some(bar) = self.bars.iter().find(|b| &b.surface == surface) {
+        if let Some(bar) = self.bars.iter().find(|b| b.layer.wl_surface() == surface) {
             return Target::Bar(BarId(bar.output_name));
         }
-        if let Some(popup) = self.popups.iter().find(|p| &p.surface == surface) {
+        if let Some(popup) = self.popups.iter().find(|p| p.surface() == surface) {
             return Target::Popup(popup.id);
         }
         Target::Other
     }
 
-    fn popup_by_xdg_surface(&self, xdg_surface: &XdgSurface) -> Option<PopupId> {
+    fn popup_id(&self, popup: &XdgPopup) -> Option<PopupId> {
         self.popups
             .iter()
-            .find(|p| &p.xdg_surface == xdg_surface)
+            .find(|p| p.popup.xdg_popup() == popup.xdg_popup())
             .map(|p| p.id)
     }
 }
 
-/// Copy `image` into a fresh shared-memory buffer.
-///
-/// The pool is destroyed right away (the compositor keeps the memory alive for
-/// as long as the buffer exists), and the buffer destroys itself when the
-/// compositor releases it (see the `wl_buffer` dispatch), so nothing piles up
-/// on the compositor side however often the bar repaints.
-pub(crate) fn shm_buffer(
-    shm: &wl_shm::WlShm,
+/// Shows `image` on `surface`: in the buffer it showed last when that one is released and
+/// the same size, otherwise in a new one from `pool` (the old one goes back to the pool
+/// once released).
+pub(crate) fn present(
+    pool: &mut SlotPool,
+    shown: &mut Shown,
+    surface: &wl_surface::WlSurface,
     image: &Image,
-    qh: &QueueHandle<State>,
-) -> Result<wl_buffer::WlBuffer, ShellError> {
-    use std::io::Write;
-
-    let shm_err = |source| ShellError::Io {
-        path: std::path::PathBuf::from("/dev/shm"),
-        source,
+) -> Result<(), ShellError> {
+    let (width, height) = (image.width as i32, image.height as i32);
+    let buffer = match shown.take() {
+        Some((buffer, w))
+            if w == width
+                && buffer.height() == height
+                && buffer.stride() == image.stride
+                && pool.canvas(&buffer).is_some() =>
+        {
+            buffer
+        }
+        _ => {
+            pool.create_buffer(width, height, image.stride, wl_shm::Format::Argb8888)
+                .map_err(|e| ShellError::Shm(e.to_string()))?
+                .0
+        }
     };
-    let size = i32::try_from(image.data.len())
-        .map_err(|_| ShellError::Protocol("buffer size overflow".into()))?;
-    let mut file = tempfile::tempfile_in("/dev/shm").map_err(shm_err)?;
-    file.write_all(&image.data).map_err(shm_err)?;
-
-    let pool = shm.create_pool(file.as_fd(), size, qh, ());
-    let buffer = pool.create_buffer(
-        0,
-        image.width as i32,
-        image.height as i32,
-        image.stride,
-        wl_shm::Format::Argb8888,
-        qh,
-        (),
-    );
-    pool.destroy();
-    Ok(buffer)
+    let canvas = pool
+        .canvas(&buffer)
+        .ok_or_else(|| ShellError::Shm("a new buffer is in use".into()))?;
+    if canvas.len() != image.data.len() {
+        return Err(ShellError::Shm(format!(
+            "an image of {} bytes for a {width}×{height} buffer of {} bytes",
+            image.data.len(),
+            canvas.len()
+        )));
+    }
+    canvas.copy_from_slice(&image.data);
+    buffer
+        .attach_to(surface)
+        .map_err(|e| ShellError::Shm(e.to_string()))?;
+    surface.damage_buffer(0, 0, width, height);
+    surface.commit();
+    *shown = Some((buffer, width));
+    Ok(())
 }
 
 /// Tell the compositor how the next buffer, drawn at `scale`, maps to the
@@ -349,252 +376,305 @@ pub(crate) fn integer_scale(scale: f64) -> i32 {
 }
 
 // ---------------------------------------------------------------------------
-// Wayland dispatch implementations
+// sctk handlers
 // ---------------------------------------------------------------------------
 
-impl Dispatch<wl_registry::WlRegistry, ()> for State {
-    fn event(
-        state: &mut Self,
-        registry: &wl_registry::WlRegistry,
-        event: wl_registry::Event,
-        _: &(),
+impl CompositorHandler for State {
+    fn scale_factor_changed(
+        &mut self,
         _: &Connection,
-        qh: &QueueHandle<Self>,
+        _: &QueueHandle<Self>,
+        surface: &wl_surface::WlSurface,
+        factor: i32,
     ) {
-        match event {
-            wl_registry::Event::Global {
-                name,
-                interface,
-                version,
-            } => match interface.as_str() {
-                "wl_compositor" => {
-                    let compositor = registry.bind::<wl_compositor::WlCompositor, _, _>(
-                        name,
-                        5.min(version),
-                        qh,
-                        (),
-                    );
-                    state.compositor = Some(compositor);
-                    state.create_bars_for_new_outputs(qh);
-                }
-                "wl_shm" => {
-                    let shm = registry.bind::<wl_shm::WlShm, _, _>(name, 1.min(version), qh, ());
-                    state.shm = Some(shm);
-                    state.flush_pending_configures();
-                }
-                "wp_viewporter" => {
-                    state.viewporter = Some(registry.bind::<WpViewporter, _, _>(name, 1, qh, ()));
-                    state.add_fractional_scaling(qh);
-                }
-                "wp_fractional_scale_manager_v1" => {
-                    state.fractional_scale =
-                        Some(registry.bind::<WpFractionalScaleManagerV1, _, _>(name, 1, qh, ()));
-                    state.add_fractional_scaling(qh);
-                }
-                "xdg_wm_base" => {
-                    state.wm_base =
-                        Some(registry.bind::<XdgWmBase, _, _>(name, 3.min(version), qh, ()));
-                }
-                "zwlr_layer_shell_v1" => {
-                    let shell =
-                        registry.bind::<ZwlrLayerShellV1, _, _>(name, 4.min(version), qh, ());
-                    state.layer_shell = Some(shell);
-                    state.create_bars_for_new_outputs(qh);
-                }
-                "wl_seat" => {
-                    let seat = registry.bind::<wl_seat::WlSeat, _, _>(name, 8.min(version), qh, ());
-                    state.seat = Some(seat);
-                }
-                "wl_output" => {
-                    let output =
-                        registry.bind::<wl_output::WlOutput, _, _>(name, 4.min(version), qh, name);
-                    state.outputs.push(OutputInfo {
-                        name,
-                        output,
-                        scale: 1,
-                    });
-                    state.create_bars_for_new_outputs(qh);
-                }
-                _ => {}
-            },
-            wl_registry::Event::GlobalRemove { name } => {
-                state.outputs.retain(|o| o.name != name);
-                // The bar stays until the frontend removes it, so it can close what
-                // hangs off it first.
-                if state.bars.iter().any(|b| b.output_name == name) {
-                    state.events.push(Event::BarGone {
-                        bar: BarId(name),
-                        closed: false,
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<wl_seat::WlSeat, ()> for State {
-    fn event(
-        state: &mut Self,
-        seat: &wl_seat::WlSeat,
-        event: wl_seat::Event,
-        _: &(),
-        _: &Connection,
-        qh: &QueueHandle<Self>,
-    ) {
-        let wl_seat::Event::Capabilities {
-            capabilities: WEnum::Value(caps),
-        } = event
+        let Some(bar) = self
+            .bars
+            .iter_mut()
+            .find(|b| b.layer.wl_surface() == surface)
         else {
             return;
         };
-        if caps.contains(wl_seat::Capability::Pointer) && state.pointer.is_none() {
-            state.pointer = Some(seat.get_pointer(qh, ()));
-            debug!("pointer bound");
+        if bar.integer_scale != factor {
+            bar.integer_scale = factor.max(1);
+            debug!(output_name = bar.output_name, factor, "integer scale");
+            self.events.push(Event::Rescaled {
+                bar: BarId(bar.output_name),
+            });
         }
-        if caps.contains(wl_seat::Capability::Keyboard) && state.keyboard.is_none() {
-            state.keyboard = Some(seat.get_keyboard(qh, ()));
+    }
+
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
+
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+}
+
+impl OutputHandler for State {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.outputs
+    }
+
+    fn new_output(&mut self, _: &Connection, qh: &QueueHandle<Self>, output: wl_output::WlOutput) {
+        let Some(info) = self.outputs.info(&output) else {
+            return;
+        };
+        self.add_bar(qh, output, info.id, info.scale_factor);
+    }
+
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+
+    fn output_destroyed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        output: wl_output::WlOutput,
+    ) {
+        // The bar stays until the frontend removes it, so it can close what hangs off it
+        // first.
+        if let Some(bar) = self.bars.iter().find(|b| b.output == output) {
+            self.events.push(Event::BarGone {
+                bar: BarId(bar.output_name),
+                closed: false,
+            });
+        }
+    }
+}
+
+impl LayerShellHandler for State {
+    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
+        if let Some(bar) = self.bars.iter().find(|b| &b.layer == layer) {
+            debug!(output_name = bar.output_name, "layer surface closed");
+            self.events.push(Event::BarGone {
+                bar: BarId(bar.output_name),
+                closed: true,
+            });
+        }
+    }
+
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        layer: &LayerSurface,
+        configure: LayerSurfaceConfigure,
+        _serial: u32,
+    ) {
+        // sctk has acknowledged it.
+        if let Some(bar) = self.bars.iter().find(|b| &b.layer == layer) {
+            self.events.push(Event::Configure {
+                bar: BarId(bar.output_name),
+                width: configure.new_size.0.max(1),
+            });
+        }
+    }
+}
+
+impl PopupHandler for State {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        popup: &XdgPopup,
+        _: PopupConfigure,
+    ) {
+        // sctk has acknowledged it.
+        let popup = self.popup_id(popup);
+        self.events.push(Event::PopupConfigure { popup });
+    }
+
+    fn done(&mut self, _: &Connection, _: &QueueHandle<Self>, popup: &XdgPopup) {
+        // The user clicked outside the menu (or the grab was refused).
+        let popup = self.popup_id(popup);
+        self.events.push(Event::PopupDone { popup });
+    }
+}
+
+impl SeatHandler for State {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seats
+    }
+
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        if self.seat.is_none() {
+            self.seat = Some(seat);
+        }
+    }
+
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
+        if self.seat.get_or_insert_with(|| seat.clone()) != &seat {
+            return;
+        }
+        if capability == Capability::Pointer && self.pointer.is_none() {
+            match self.seats.get_pointer(qh, &seat) {
+                Ok(pointer) => {
+                    let shape = self
+                        .cursor_shape
+                        .as_ref()
+                        .map(|manager| manager.get_shape_device(&pointer, qh));
+                    self.pointer = Some((pointer, shape));
+                    debug!("pointer bound");
+                }
+                Err(e) => debug!(%e, "no pointer"),
+            }
+        }
+        if capability == Capability::Keyboard && self.keyboard.is_none() {
+            self.keyboard = Some(seat.get_keyboard(qh, ()));
             debug!("keyboard bound");
         }
     }
-}
 
-impl Dispatch<wl_pointer::WlPointer, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &wl_pointer::WlPointer,
-        event: wl_pointer::Event,
-        _: &(),
+    fn remove_capability(
+        &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        capability: Capability,
     ) {
-        match event {
-            wl_pointer::Event::Enter {
-                surface,
-                surface_x,
-                surface_y,
-                ..
-            } => {
-                let target = state.target(&surface);
-                state.events.push(Event::Enter {
-                    target,
-                    x: surface_x,
-                    y: surface_y,
-                });
+        if self.seat.as_ref() != Some(&seat) {
+            return;
+        }
+        if capability == Capability::Pointer
+            && let Some((pointer, shape)) = self.pointer.take()
+        {
+            if let Some(shape) = shape {
+                shape.destroy();
             }
-            wl_pointer::Event::Leave { surface, .. } => {
-                let target = state.target(&surface);
-                state.events.push(Event::Leave { target });
+            if pointer.version() >= 3 {
+                pointer.release();
             }
-            wl_pointer::Event::Motion {
-                surface_x,
-                surface_y,
-                ..
-            } => {
-                state.events.push(Event::Motion {
-                    x: surface_x,
-                    y: surface_y,
-                });
-            }
-            wl_pointer::Event::Button {
-                serial,
-                button,
-                state: btn_state,
-                ..
-            } => {
-                let pressed = btn_state == WEnum::Value(ButtonState::Pressed);
-                if pressed {
-                    state.button_serial = serial;
-                } else if btn_state != WEnum::Value(ButtonState::Released) {
-                    return;
-                }
-                let button = match button {
-                    BTN_LEFT => Button::Left,
-                    BTN_RIGHT => Button::Right,
-                    BTN_MIDDLE => Button::Middle,
-                    other => Button::Other(other),
-                };
-                state.events.push(Event::Button { button, pressed });
-            }
-            // Scroll events are collected per frame; one action runs per
-            // notch (or notch-sized touchpad distance), not per event.
-            wl_pointer::Event::Axis {
-                axis: WEnum::Value(Axis::VerticalScroll),
-                value,
-                ..
-            } => {
-                state.scroll.axis(value);
-            }
-            wl_pointer::Event::AxisDiscrete {
-                axis: WEnum::Value(Axis::VerticalScroll),
-                discrete,
-            } => {
-                state.scroll.discrete(discrete);
-            }
-            wl_pointer::Event::AxisValue120 {
-                axis: WEnum::Value(Axis::VerticalScroll),
-                value120,
-            } => {
-                state.scroll.value120(value120);
-            }
-            wl_pointer::Event::AxisStop {
-                axis: WEnum::Value(Axis::VerticalScroll),
-                ..
-            } => {
-                state.scroll.stop();
-            }
-            wl_pointer::Event::Frame => {
-                let steps = state.scroll.frame();
-                if steps != 0 {
-                    state.events.push(Event::Scroll { steps });
-                }
-            }
-            _ => {}
+        }
+        if capability == Capability::Keyboard
+            && let Some(keyboard) = self.keyboard.take()
+            && keyboard.version() >= 3
+        {
+            keyboard.release();
+        }
+    }
+
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        if self.seat.as_ref() == Some(&seat) {
+            self.seat = None;
         }
     }
 }
 
-impl Dispatch<ZwlrLayerSurfaceV1, u32> for State {
-    fn event(
-        state: &mut Self,
-        _layer_surface: &ZwlrLayerSurfaceV1,
-        event: zwlr_layer_surface_v1::Event,
-        data: &u32,
+impl PointerHandler for State {
+    fn pointer_frame(
+        &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
     ) {
-        let output_name = *data;
-        match event {
-            zwlr_layer_surface_v1::Event::Configure { serial, width, .. } => {
-                let has_shm = state.shm.is_some();
-                let Some(bar) = state.bars.iter_mut().find(|b| b.output_name == output_name) else {
-                    return;
-                };
-                let width = width.max(1);
-                if !has_shm {
-                    bar.pending_configure = Some((width, serial));
-                    return;
+        for event in events {
+            let (x, y) = event.position;
+            match event.kind {
+                PointerEventKind::Enter { serial } => {
+                    // The cursor is the client's to set on enter; without this it keeps
+                    // whatever the surface it came from showed.
+                    if let Some((_, Some(shape))) = &self.pointer {
+                        shape.set_shape(serial, Shape::Default);
+                    }
+                    let target = self.target(&event.surface);
+                    self.events.push(Event::Enter { target, x, y });
                 }
-                bar.layer_surface.ack_configure(serial);
-                state.events.push(Event::Configure {
-                    bar: BarId(output_name),
-                    width,
-                    late: false,
-                });
-            }
-            zwlr_layer_surface_v1::Event::Closed => {
-                debug!(output_name, "layer surface closed");
-                if state.bars.iter().any(|b| b.output_name == output_name) {
-                    state.events.push(Event::BarGone {
-                        bar: BarId(output_name),
-                        closed: true,
+                PointerEventKind::Leave { .. } => {
+                    let target = self.target(&event.surface);
+                    self.events.push(Event::Leave { target });
+                }
+                PointerEventKind::Motion { .. } => self.events.push(Event::Motion { x, y }),
+                PointerEventKind::Press { button, serial, .. } => {
+                    self.button_serial = serial;
+                    self.events.push(Event::Button {
+                        button: button_of(button),
+                        pressed: true,
                     });
                 }
+                PointerEventKind::Release { button, .. } => {
+                    self.events.push(Event::Button {
+                        button: button_of(button),
+                        pressed: false,
+                    });
+                }
+                // Scroll is collected per frame; one action runs per notch (or
+                // notch-sized touchpad distance), not per event.
+                PointerEventKind::Axis { vertical, .. } => {
+                    self.scroll.value120(vertical.value120);
+                    self.scroll.discrete(vertical.discrete);
+                    self.scroll.axis(vertical.absolute);
+                    if vertical.stop {
+                        self.scroll.stop();
+                    }
+                }
             }
-            _ => {}
+        }
+        let steps = self.scroll.frame();
+        if steps != 0 {
+            self.events.push(Event::Scroll { steps });
         }
     }
 }
+
+/// The button an evdev code names.
+fn button_of(code: u32) -> Button {
+    match code {
+        BTN_LEFT => Button::Left,
+        BTN_RIGHT => Button::Right,
+        BTN_MIDDLE => Button::Middle,
+        other => Button::Other(other),
+    }
+}
+
+impl ShmHandler for State {
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
+    }
+}
+
+impl ProvidesRegistryState for State {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
+
+    registry_handlers![OutputState, SeatState];
+}
+
+delegate_registry!(State);
+delegate_dispatch2!(State);
+
+// ---------------------------------------------------------------------------
+// Raw dispatch: what sctk doesn't wrap
+// ---------------------------------------------------------------------------
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
     fn event(
@@ -613,116 +693,6 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
         } = event
         {
             state.events.push(Event::Escape);
-        }
-    }
-}
-
-impl Dispatch<XdgWmBase, ()> for State {
-    fn event(
-        _: &mut Self,
-        wm_base: &XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            wm_base.pong(serial);
-        }
-    }
-}
-
-impl Dispatch<XdgSurface, ()> for State {
-    fn event(
-        state: &mut Self,
-        xdg_surface: &XdgSurface,
-        event: xdg_surface::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_surface::Event::Configure { serial } = event {
-            xdg_surface.ack_configure(serial);
-            let popup = state.popup_by_xdg_surface(xdg_surface);
-            state.events.push(Event::PopupConfigure { popup });
-        }
-    }
-}
-
-impl Dispatch<XdgPopup, ()> for State {
-    fn event(
-        state: &mut Self,
-        popup: &XdgPopup,
-        event: xdg_popup::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        // The user clicked outside the menu (or the grab was refused).
-        if let xdg_popup::Event::PopupDone = event {
-            let id = state
-                .popups
-                .iter()
-                .find(|p| &p.popup == popup)
-                .map(|p| p.id);
-            state.events.push(Event::PopupDone { popup: id });
-        }
-    }
-}
-
-wayland_client::delegate_noop!(State: ignore wl_compositor::WlCompositor);
-wayland_client::delegate_noop!(State: ignore wl_surface::WlSurface);
-wayland_client::delegate_noop!(State: ignore wl_shm::WlShm);
-wayland_client::delegate_noop!(State: ignore wl_shm_pool::WlShmPool);
-
-impl Dispatch<wl_buffer::WlBuffer, ()> for State {
-    fn event(
-        state: &mut Self,
-        buffer: &wl_buffer::WlBuffer,
-        event: wl_buffer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_buffer::Event::Release = event {
-            // Every buffer is attached once; when the compositor is done
-            // with it, nothing will use it again.
-            for slot in state
-                .bars
-                .iter_mut()
-                .map(|b| &mut b.buffer)
-                .chain(state.popups.iter_mut().map(|p| &mut p.buffer))
-            {
-                if slot.as_ref() == Some(buffer) {
-                    *slot = None;
-                }
-            }
-            buffer.destroy();
-        }
-    }
-}
-wayland_client::delegate_noop!(State: ignore ZwlrLayerShellV1);
-wayland_client::delegate_noop!(State: ignore XdgPositioner);
-wayland_client::delegate_noop!(State: ignore WpViewporter);
-wayland_client::delegate_noop!(State: ignore WpViewport);
-wayland_client::delegate_noop!(State: ignore WpFractionalScaleManagerV1);
-
-impl Dispatch<wl_output::WlOutput, u32> for State {
-    fn event(
-        state: &mut Self,
-        _: &wl_output::WlOutput,
-        event: wl_output::Event,
-        name: &u32,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_output::Event::Scale { factor } = event
-            && let Some(output) = state.outputs.iter_mut().find(|o| o.name == *name)
-            && output.scale != factor
-        {
-            output.scale = factor;
-            debug!(output_name = name, factor, "output scale");
-            state.events.push(Event::Rescaled { bar: BarId(*name) });
         }
     }
 }
@@ -759,3 +729,7 @@ impl Dispatch<WpFractionalScaleV1, u32> for State {
         }
     }
 }
+
+wayland_client::delegate_noop!(State: ignore WpViewporter);
+wayland_client::delegate_noop!(State: ignore WpViewport);
+wayland_client::delegate_noop!(State: ignore WpFractionalScaleManagerV1);

@@ -261,7 +261,7 @@ impl BarScreen {
     pub fn handle(&mut self, event: Event, now: Instant) -> Vec<Request> {
         let mut out = Vec::new();
         match event {
-            Event::Configure { bar, width, late } => {
+            Event::Configure { bar, width } => {
                 match self.bars.iter_mut().find(|b| b.id == bar) {
                     Some(view) => view.width = width,
                     None => self.bars.push(BarView {
@@ -272,11 +272,7 @@ impl BarScreen {
                 }
                 out.push(Request::Paint {
                     bar,
-                    failure: if late {
-                        "failed to apply pending layer configure"
-                    } else {
-                        "configure handling failed"
-                    },
+                    failure: "configure handling failed",
                     fatal: true,
                 });
             }

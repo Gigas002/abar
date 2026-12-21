@@ -59,7 +59,6 @@ fn screen() -> BarScreen {
         Event::Configure {
             bar: BAR,
             width: 800,
-            late: false,
         },
         Instant::now(),
     );
@@ -105,33 +104,6 @@ fn hover_paint() -> Request {
         failure: "hover repaint failed",
         fatal: false,
     }
-}
-
-#[test]
-fn a_late_configure_says_so_when_it_fails() {
-    let mut screen = BarScreen::new(
-        spec(BarLayout::default()),
-        #[cfg(feature = "tray")]
-        None,
-    );
-    let late = screen.handle(
-        Event::Configure {
-            bar: BAR,
-            width: 300,
-            late: true,
-        },
-        Instant::now(),
-    );
-    assert_eq!(
-        late,
-        [Request::Paint {
-            bar: BAR,
-            failure: "failed to apply pending layer configure",
-            fatal: true
-        }]
-    );
-    assert_eq!(screen.width(BAR), Some(300));
-    assert!(!screen.painted(BAR));
 }
 
 #[test]

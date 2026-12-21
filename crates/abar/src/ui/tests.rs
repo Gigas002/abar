@@ -17,7 +17,6 @@ fn configure() -> Event {
     Event::Configure {
         bar: BAR,
         width: 400,
-        late: false,
     }
 }
 

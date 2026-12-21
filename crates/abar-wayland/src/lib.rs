@@ -1,6 +1,6 @@
-//! abar's Wayland connection: a layer-shell bar on every output (anchored at the top,
-//! reserving its height), drawn at the output's scale (fractional through
-//! `wp_fractional_scale_v1` and `wp_viewporter`, or integer), and popups under a bar: a
+//! abar's Wayland connection, on smithay-client-toolkit: a layer-shell bar on every output
+//! (anchored at the top, reserving its height), drawn at the surface's scale (fractional
+//! through `wp_fractional_scale_v1` and `wp_viewporter`, or integer), and popups under a bar: a
 //! tooltip, or a menu that grabs the pointer and takes the keyboard. Pointer, wheel and
 //! Esc come out as plain [`Event`]s. It knows nothing of modules, segments or the look:
 //! the frontend paints [`Image`]s and decides what each event does.
@@ -9,13 +9,16 @@ use std::os::fd::BorrowedFd;
 use std::time::Duration;
 
 use rustix::event::{PollFd, PollFlags, poll};
+use smithay_client_toolkit::shell::WaylandSurface;
+use smithay_client_toolkit::shell::wlr_layer::KeyboardInteractivity;
+use smithay_client_toolkit::shell::xdg::XdgPositioner;
+use smithay_client_toolkit::shell::xdg::popup::Popup as XdgPopup;
 use tracing::warn;
-use wayland_client::protocol::wl_surface;
+use wayland_client::globals::registry_queue_init;
 use wayland_client::{Connection, EventQueue};
 use wayland_protocols::xdg::shell::client::xdg_positioner::{
     Anchor as PopupAnchor, ConstraintAdjustment, Gravity,
 };
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity;
 
 pub mod error;
 pub mod scroll;
@@ -26,7 +29,7 @@ mod tests;
 
 pub use error::ShellError;
 
-use state::{Popup, State, set_buffer_size, shm_buffer};
+use state::{Popup, State, present, set_buffer_size};
 
 /// A bar: the output (its registry name) it is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -73,15 +76,12 @@ pub enum Target {
 /// What happened since the last [`Shell::dispatch`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    /// The compositor sized bar `bar` (acknowledged): paint it `width` wide. `late` when
-    /// the configure waited for `wl_shm`.
+    /// The compositor sized bar `bar` (acknowledged): paint it `width` wide.
     Configure {
         /// The bar.
         bar: BarId,
         /// Its logical width.
         width: u32,
-        /// Whether it waited for `wl_shm`.
-        late: bool,
     },
     /// The scale of `bar`'s output changed (it may not have a bar, or not be painted).
     Rescaled {
@@ -191,17 +191,17 @@ pub struct Shell {
 }
 
 impl Shell {
-    /// Connects to the compositor of `WAYLAND_DISPLAY` and asks for its globals; bars
-    /// appear as outputs and the layer shell are bound.
+    /// Connects to the compositor of `WAYLAND_DISPLAY` and binds its globals (the
+    /// compositor, the layer shell and `wl_shm` are required); bars appear as outputs are
+    /// announced.
     pub fn connect() -> Result<Self, ShellError> {
         let conn = Connection::connect_to_env()?;
-        let display = conn.display();
-        let queue = conn.new_event_queue();
-        let qh = queue.handle();
-        display.get_registry(&qh, ());
+        let (globals, queue) = registry_queue_init::<State>(&conn)
+            .map_err(|e| ShellError::Protocol(format!("registry: {e}")))?;
+        let state = State::bind(&globals, &queue.handle())?;
         Ok(Self {
             queue,
-            state: State::default(),
+            state,
             _conn: conn,
         })
     }
@@ -307,30 +307,17 @@ impl Shell {
         height: u32,
         image: &Image,
     ) -> Result<(), ShellError> {
-        let Some(shm) = self.state.shm.clone() else {
-            return Ok(());
-        };
         let scale = self.state.bar_scale(bar);
-        let qh = self.queue.handle();
-        let Some(idx) = self.state.bars.iter().position(|b| b.output_name == bar.0) else {
+        let state = &mut self.state;
+        let Some(b) = state.bars.iter_mut().find(|b| b.output_name == bar.0) else {
             return Ok(());
         };
-        {
-            let b = &mut self.state.bars[idx];
-            b.shown_height = Some(height);
-            b.layer_surface.set_exclusive_zone(height as i32);
-            b.layer_surface.set_size(0, height);
-        }
-        let buffer = shm_buffer(&shm, image, &qh)?;
-        let b = &mut self.state.bars[idx];
+        b.shown_height = Some(height);
+        b.layer.set_exclusive_zone(height as i32);
+        b.layer.set_size(0, height);
         let viewport = b.fractional.as_ref().map(|(_, v)| v);
-        set_buffer_size(&b.surface, viewport, scale, width, height);
-        b.surface.attach(Some(&buffer), 0, 0);
-        b.surface
-            .damage_buffer(0, 0, image.width as i32, image.height as i32);
-        b.surface.commit();
-        b.buffer = Some(buffer);
-        Ok(())
+        set_buffer_size(b.layer.wl_surface(), viewport, scale, width, height);
+        present(&mut state.pool, &mut b.buffer, b.layer.wl_surface(), image)
     }
 
     /// Takes `bar` down (after its output went away or it was closed).
@@ -346,8 +333,7 @@ impl Shell {
     pub fn open_popup(&mut self, bar: BarId, spec: PopupSpec) -> Option<PopupId> {
         let qh = self.queue.handle();
         let state = &mut self.state;
-        let (Some(compositor), Some(wm_base)) = (state.compositor.as_ref(), state.wm_base.as_ref())
-        else {
+        let Some(xdg_shell) = state.xdg_shell.as_ref() else {
             if spec.kind == PopupKind::Menu {
                 warn!("compositor lacks xdg_wm_base or a seat; cannot open submenu");
             }
@@ -359,8 +345,7 @@ impl Shell {
         }
         let b = state.bar(bar)?;
         let bar_height = b.shown_height.unwrap_or(1);
-        let surface: wl_surface::WlSurface = compositor.create_surface(&qh, ());
-        let xdg_surface = wm_base.get_xdg_surface(&surface, &qh, ());
+        let surface = state.compositor.create_surface(&qh);
         // Drawn at its bar's scale; a viewport maps fractional scales back.
         let viewport = b
             .fractional
@@ -370,7 +355,7 @@ impl Shell {
 
         // Below the anchor; the compositor slides it back on screen when it would
         // overflow the output.
-        let positioner = wm_base.create_positioner(&qh, ());
+        let positioner = XdgPositioner::new(xdg_shell).ok()?;
         positioner.set_size(spec.width as i32, spec.height as i32);
         let (x, y, w, h) = anchor_rect(&spec, bar_height);
         positioner.set_anchor_rect(x, y, w, h);
@@ -386,31 +371,38 @@ impl Shell {
         }
         positioner
             .set_constraint_adjustment(ConstraintAdjustment::SlideX | ConstraintAdjustment::FlipY);
-        let popup = xdg_surface.get_popup(None, &positioner, &qh, ());
+        let popup = match XdgPopup::from_surface(None, &positioner, &qh, surface, xdg_shell) {
+            Ok(popup) => popup,
+            Err(e) => {
+                warn!(%e, "cannot create a popup");
+                if let Some(viewport) = viewport {
+                    viewport.destroy();
+                }
+                return None;
+            }
+        };
         match spec.kind {
-            PopupKind::Tooltip => b.layer_surface.get_popup(&popup),
+            PopupKind::Tooltip => b.layer.get_popup(popup.xdg_popup()),
             PopupKind::Menu => {
                 // Take keyboard focus (for Esc) only while the menu is open. The grab
                 // ends on any click elsewhere, which also gives focus back.
-                b.layer_surface
+                b.layer
                     .set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
-                b.surface.commit();
-                b.layer_surface.get_popup(&popup);
+                b.layer.commit();
+                b.layer.get_popup(popup.xdg_popup());
                 if let Some(seat) = state.seat.as_ref() {
-                    popup.grab(seat, state.button_serial);
+                    popup.xdg_popup().grab(seat, state.button_serial);
                 }
             }
         }
-        positioner.destroy();
-        surface.commit();
+        drop(positioner);
+        popup.wl_surface().commit();
 
         let id = PopupId(state.next_popup);
         state.next_popup = state.next_popup.wrapping_add(1);
         state.popups.push(Popup {
             id,
             kind: spec.kind,
-            surface,
-            xdg_surface,
             popup,
             bar,
             buffer: None,
@@ -428,23 +420,13 @@ impl Shell {
         height: u32,
         image: &Image,
     ) -> Result<(), ShellError> {
-        let Some(shm) = self.state.shm.clone() else {
-            return Ok(());
-        };
         let scale = self.popup_scale(popup);
-        let qh = self.queue.handle();
-        let buffer = shm_buffer(&shm, image, &qh)?;
-        let Some(p) = self.state.popups.iter_mut().find(|p| p.id == popup) else {
-            buffer.destroy();
+        let state = &mut self.state;
+        let Some(p) = state.popups.iter_mut().find(|p| p.id == popup) else {
             return Ok(());
         };
-        set_buffer_size(&p.surface, p.viewport.as_ref(), scale, width, height);
-        p.surface.attach(Some(&buffer), 0, 0);
-        p.surface
-            .damage_buffer(0, 0, image.width as i32, image.height as i32);
-        p.surface.commit();
-        p.buffer = Some(buffer);
-        Ok(())
+        set_buffer_size(p.surface(), p.viewport.as_ref(), scale, width, height);
+        present(&mut state.pool, &mut p.buffer, p.popup.wl_surface(), image)
     }
 
     /// Closes `popup`; a menu gives the keyboard back to its bar.
@@ -456,9 +438,9 @@ impl Shell {
         if p.kind == PopupKind::Menu
             && let Some(bar) = self.state.bar(p.bar)
         {
-            bar.layer_surface
+            bar.layer
                 .set_keyboard_interactivity(KeyboardInteractivity::None);
-            bar.surface.commit();
+            bar.layer.commit();
         }
         p.destroy();
     }
