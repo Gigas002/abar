@@ -1,5 +1,5 @@
+use abar_core::model::{BarColors, BarLayout, BarSpec, BarStyle, DisplayMode, Island, Segment};
 use abar_gui_ui::{FontContext, Shows};
-use libabar::model::{BarColors, BarLayout, BarSpec, BarStyle, DisplayMode, Island, Segment};
 
 use super::{compute_bar, look, palette, pills};
 

@@ -18,19 +18,19 @@ path = "src/main.rs"
 
 [features]
 default = []
-clock = ["libabar/clock"]
-keyboard = ["libabar/keyboard"]
-tray = ["libabar/tray"]
-workspaces = ["libabar/workspaces"]
-window = ["libabar/window"]
-mpris = ["libabar/mpris"]
+clock = ["abar-core/clock"]
+keyboard = ["abar-core/keyboard"]
+tray = ["abar-core/tray"]
+workspaces = ["abar-core/workspaces"]
+window = ["abar-core/window"]
+mpris = ["abar-core/mpris"]
 svg = ["abar-gui-ui/svg"]
 
 [dependencies]
 abar-gui-ui = { path = "../abar-gui-ui" }
 abar-wayland = { path = "../abar-wayland" }
 clap = { version = "4", features = ["derive"] }
-libabar = { path = "../libabar" }
+abar-core = { path = "../abar-core" }
 serde = { version = "1", features = ["derive"] }
 serde_ignored = "0.1"
 thiserror = "2"

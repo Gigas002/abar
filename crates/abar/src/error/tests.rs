@@ -37,7 +37,7 @@ mod run_error {
         assert_eq!(render.to_string(), "render error: too wide");
         let shell = RunError::from(abar_wayland::ShellError::Protocol("poll: EBADF".into()));
         assert_eq!(shell.to_string(), "Wayland protocol error: poll: EBADF");
-        let domain = RunError::from(libabar::AbarError::AsyncRuntime("no threads".into()));
+        let domain = RunError::from(abar_core::AbarError::AsyncRuntime("no threads".into()));
         assert_eq!(domain.to_string(), "async runtime error: no threads");
     }
 }

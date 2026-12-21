@@ -7,9 +7,9 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use abar_core::PointerAction;
+use abar_core::modules::{Mailbox, Pending};
 use abar_wayland::{BarId, Event, Image, PopupId, PopupSpec, Waited};
-use libabar::PointerAction;
-use libabar::modules::{Mailbox, Pending};
 
 use crate::error::RunError;
 use crate::screens::bar::ClockControl;
@@ -119,7 +119,7 @@ pub struct SpawnCommands;
 
 impl Commands for SpawnCommands {
     fn run(&mut self, command: &str) {
-        libabar::spawn::spawn_shell_command(command);
+        abar_core::spawn::spawn_shell_command(command);
     }
 }
 
@@ -135,13 +135,13 @@ impl Timer for SystemTimer {
 /// The clock module, when it runs.
 pub struct ClockModule {
     #[cfg(feature = "clock")]
-    clock: Option<Arc<libabar::modules::clock::ClockState>>,
+    clock: Option<Arc<abar_core::modules::clock::ClockState>>,
 }
 
 impl ClockModule {
     /// The running `clock`, if any.
     pub fn new(
-        #[cfg(feature = "clock")] clock: Option<Arc<libabar::modules::clock::ClockState>>,
+        #[cfg(feature = "clock")] clock: Option<Arc<abar_core::modules::clock::ClockState>>,
     ) -> Self {
         Self {
             #[cfg(feature = "clock")]

@@ -4,7 +4,7 @@
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use libabar::{ScriptLine, ensure_runtime, exec};
+use abar_core::{ScriptLine, ensure_runtime, exec};
 
 fn alive(pid: u32) -> bool {
     // A killed child of a dead shell is reparented and reaped; a zombie counts as gone.

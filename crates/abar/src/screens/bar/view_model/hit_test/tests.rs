@@ -1,5 +1,5 @@
-use libabar::PointerAction;
-use libabar::model::{DisplayMode, SegmentEvents};
+use abar_core::PointerAction;
+use abar_core::model::{DisplayMode, SegmentEvents};
 
 use super::{command_at, hit_test};
 use crate::screens::bar::view_model::layout::{ComputedBar, PlacedIsland, PlacedSegment};

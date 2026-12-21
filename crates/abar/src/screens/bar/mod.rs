@@ -5,11 +5,11 @@
 
 use std::time::{Duration, Instant};
 
+use abar_core::PointerAction;
+use abar_core::model::{BarSpec, SubmenuItemConfig};
+use abar_core::modules::{ModuleUpdate, Pending, apply_update};
 use abar_gui_ui::IconCache;
 use abar_wayland::{BarId, Button, Event, PopupId, Target};
-use libabar::PointerAction;
-use libabar::model::{BarSpec, SubmenuItemConfig};
-use libabar::modules::{ModuleUpdate, Pending, apply_update};
 use tracing::debug;
 
 use self::view_model::ComputedBar;
@@ -162,14 +162,14 @@ pub struct BarScreen {
     tooltip: Option<Tooltip>,
     menu: Option<Menu>,
     #[cfg(feature = "tray")]
-    tray: Option<libabar::modules::tray::TrayLayout>,
+    tray: Option<abar_core::modules::tray::TrayLayout>,
 }
 
 impl BarScreen {
     /// The bar `spec` describes, on no output yet; `tray` when the tray is on it.
     pub fn new(
         spec: BarSpec,
-        #[cfg(feature = "tray")] tray: Option<libabar::modules::tray::TrayLayout>,
+        #[cfg(feature = "tray")] tray: Option<abar_core::modules::tray::TrayLayout>,
     ) -> Self {
         Self {
             spec,

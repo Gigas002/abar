@@ -1,8 +1,8 @@
 //! The bar and its popups drawn by `abar-gui-ui`: the laid-out bar as pills, hovered and
 //! pressed, and a popup's rows, at the output's scale.
 
+use abar_core::model::{BarColors, BarSpec, BarStyle};
 use abar_gui_ui::{IconCache, RenderError};
-use libabar::model::{BarColors, BarSpec, BarStyle};
 
 use super::view_model::{ComputedBar, compute_bar, look, palette, pills};
 

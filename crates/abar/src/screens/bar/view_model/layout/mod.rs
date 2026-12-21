@@ -1,4 +1,4 @@
-use libabar::model::{BarSpec, BarStyle, DisplayMode, Island, Segment};
+use abar_core::model::{BarSpec, BarStyle, DisplayMode, Island, Segment};
 
 /// Measured island before placement on the bar.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,11 +38,11 @@ pub struct PlacedSegment {
     /// Icon, text or both.
     pub display_mode: DisplayMode,
     /// The commands its clicks and wheel run.
-    pub events: libabar::model::SegmentEvents,
+    pub events: abar_core::model::SegmentEvents,
     /// Whether `label` is Pango markup.
     pub use_markup: bool,
     /// Its menu; empty for none.
-    pub submenu: Vec<libabar::model::SubmenuItemConfig>,
+    pub submenu: Vec<abar_core::model::SubmenuItemConfig>,
     /// Its tooltip, lines split on `\n`.
     pub tooltip: Option<String>,
     /// Left edge, from the bar's left.

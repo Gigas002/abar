@@ -1,7 +1,7 @@
+use abar_core::model::{BarLayout, Island, Segment, SegmentEvents};
+use abar_core::modules::{ModuleUpdate, Pending};
 use abar_gui_ui::IconCache;
 use abar_wayland::{BarId, Button, Event, PopupId, PopupKind, Target};
-use libabar::model::{BarLayout, Island, Segment, SegmentEvents};
-use libabar::modules::{ModuleUpdate, Pending};
 
 use super::{Ports, run};
 use crate::error::RunError;

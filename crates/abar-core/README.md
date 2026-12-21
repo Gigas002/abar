@@ -1,4 +1,4 @@
-# libabar
+# abar-core
 
 The bar's domain: islands of segments and the commands their clicks and wheel run, the
 modules (the clock, and the scripts behind workspaces, the window title, the keyboard

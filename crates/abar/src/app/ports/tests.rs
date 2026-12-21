@@ -2,8 +2,8 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
-use libabar::PointerAction;
-use libabar::modules::{Mailbox, ModuleUpdate};
+use abar_core::PointerAction;
+use abar_core::modules::{Mailbox, ModuleUpdate};
 
 use super::{ClockModule, MailboxFeed, drain};
 use crate::screens::bar::ClockControl;

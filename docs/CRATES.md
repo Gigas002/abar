@@ -24,10 +24,10 @@ flowchart TD
         abar_wayland[abar-wayland]
     end
     subgraph l3 [Domain and use cases]
-        libabar[libabar]
+        abar_core[abar-core]
     end
 
-    abar --> libabar
+    abar --> abar_core
     abar --> abar_wayland
     abar --> abar_gui_ui
 ```
@@ -37,10 +37,10 @@ flowchart TD
 <!-- crates:begin -->
 | Crate | Depends on | Tests also use | Restricted dependencies |
 | ----- | ---------- | -------------- | ----------------------- |
-| `libabar` |  |  | `serde_json` |
+| `abar-core` |  |  | `serde_json` |
 | `abar-wayland` |  |  | `wayland-client`, `wayland-protocols`, `wayland-protocols-wlr` |
 | `abar-gui-ui` |  |  | `parley`, `resvg`, `vello_cpu` |
-| `abar` | `abar-gui-ui`, `abar-wayland`, `libabar` | `wayland-client`, `wayland-protocols-wlr` | `clap`, `toml`, `tracing-subscriber` |
+| `abar` | `abar-gui-ui`, `abar-wayland`, `abar-core` | `wayland-client`, `wayland-protocols-wlr` | `clap`, `toml`, `tracing-subscriber` |
 <!-- crates:end -->
 
 - **Depends on**: the workspace crates a crate may use; **Tests also use**: the workspace
@@ -60,7 +60,7 @@ flowchart TD
 
 | Crate | Layer | Owns | Never |
 | ----- | ----- | ---- | ----- |
-| `libabar` | Domain and use cases | The bar's model and its modules (clock, workspaces, window, keyboard, tray, mpris), their tasks and updates applied to the bar, running and spawning commands; headless | Wayland, drawing |
+| `abar-core` | Domain and use cases | The bar's model and its modules (clock, workspaces, window, keyboard, tray, mpris), their tasks and updates applied to the bar, running and spawning commands; headless | Wayland, drawing |
 | `abar-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surfaces, buffers, outputs and scaling, popups, pointer and keyboard input as plain events | the bar's model, the look |
 | `abar-gui-ui` | Design system | The look, from plain values: colors, the font's size and spacing, text and markup, icons, shapes, a bar of pills, a popup's rows | domain types, the Wayland connection |
 | `abar` | Frontend | The binary: cli, config, settings, logger, the loop wiring the three crates, the bar's screen (state, view model, view: layout and hit-testing) and its module widgets | the bar's rules, protocol code |

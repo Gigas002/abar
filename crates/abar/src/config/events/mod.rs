@@ -1,4 +1,4 @@
-use libabar::SegmentEvents;
+use abar_core::SegmentEvents;
 use serde::Deserialize;
 
 use super::Config;
@@ -50,7 +50,7 @@ fn events_from_config(events: Option<&Events>) -> SegmentEvents {
     }
 }
 
-pub fn apply_module_events(layout: &mut libabar::BarLayout, config: &Config) {
+pub fn apply_module_events(layout: &mut abar_core::BarLayout, config: &Config) {
     for island in layout
         .left
         .iter_mut()

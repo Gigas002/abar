@@ -5,8 +5,8 @@
 
 use std::time::{Duration, Instant};
 
+use abar_core::modules::Pending;
 use abar_wayland::{BarId, Event, Image, PopupId, PopupKind, PopupSpec};
-use libabar::modules::Pending;
 use tracing::{debug, warn};
 
 use crate::error::RunError;

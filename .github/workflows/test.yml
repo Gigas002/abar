@@ -40,18 +40,18 @@ jobs:
         run: cargo test --workspace --all-features --verbose
       - name: Run tests (--no-default-features)
         run: cargo test --workspace --no-default-features --verbose
-      - name: Generate coverage report (libabar)
+      - name: Generate coverage report (abar-core)
         run: |
-          cargo llvm-cov --all-features -p libabar --lcov --output-path lcov-libabar.info
+          cargo llvm-cov --all-features -p abar-core --lcov --output-path lcov-abar-core.info
       - name: Generate coverage report (abar)
         run: |
           cargo llvm-cov --all-features -p abar --lcov --output-path lcov-abar.info
-      - name: Upload libabar coverage to Codecov
+      - name: Upload abar-core coverage to Codecov
         uses: codecov/codecov-action@v7
         with:
-          files: ./lcov-libabar.info
-          flags: libabar
-          name: libabar
+          files: ./lcov-abar-core.info
+          flags: abar-core
+          name: abar-core
           fail_ci_if_error: false
           verbose: true
         env:

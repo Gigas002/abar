@@ -10,7 +10,7 @@ onto this repository.
 
 | Crate | Layer | Owns |
 | ----- | ----- | ---- |
-| `libabar` | Domain and use cases | The bar's model and its modules (clock, workspaces, window, keyboard, tray, mpris), their tasks and updates applied to the bar, running and spawning commands; headless |
+| `abar-core` | Domain and use cases | The bar's model and its modules (clock, workspaces, window, keyboard, tray, mpris), their tasks and updates applied to the bar, running and spawning commands; headless |
 | `abar-wayland` | Platform (Wayland) | The Wayland connection: layer-shell surfaces, buffers, outputs and scaling, popups, pointer and keyboard input as plain events |
 | `abar-gui-ui` | Design system | The look, from plain values: colors, the font's size and spacing, text and markup, icons, shapes, a bar of pills, a popup's rows |
 | `abar` | Frontend | The binary: cli, config, settings, logger, the loop wiring the three crates, the bar's screen (state, view model, view: layout and hit-testing) and its module widgets |

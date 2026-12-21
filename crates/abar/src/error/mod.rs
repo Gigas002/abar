@@ -37,7 +37,7 @@ pub enum RunError {
 
     /// The modules' runtime.
     #[error(transparent)]
-    Domain(#[from] libabar::AbarError),
+    Domain(#[from] abar_core::AbarError),
 
     /// Reading or writing `path` failed.
     #[error("failed to read {path}: {source}")]

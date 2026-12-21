@@ -1,5 +1,5 @@
+use abar_core::model::{BarColors, BarLayout, BarSpec, BarStyle, Island, Segment};
 use abar_gui_ui::{IconCache, RenderError};
-use libabar::model::{BarColors, BarLayout, BarSpec, BarStyle, Island, Segment};
 
 use super::{FontContext, Frame, Painter, paint_computed};
 use crate::screens::bar::view_model::{ComputedBar, compute_bar};

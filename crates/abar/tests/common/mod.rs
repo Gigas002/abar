@@ -494,7 +494,7 @@ impl Abar {
             .arg(dir.path().join("config.toml"))
             .arg("--theme")
             .arg(dir.path().join("theme.toml"))
-            .env("RUST_LOG", "libabar=debug,abar=debug")
+            .env("RUST_LOG", "abar_core=debug,abar=debug")
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::null())

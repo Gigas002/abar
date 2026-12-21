@@ -113,7 +113,7 @@ island_radius = 6
 
 #[test]
 fn resolve_island_style_uses_defaults_when_absent() {
-    use libabar::BarStyle;
+    use abar_core::BarStyle;
     let cfg: Config = toml::from_str(
         r#"
 [base]
@@ -136,7 +136,7 @@ right = []
 
 #[test]
 fn resolve_falls_back_to_text_for_missing_icon() {
-    use libabar::{BarLayout, DisplayMode, Island, Segment};
+    use abar_core::{BarLayout, DisplayMode, Island, Segment};
 
     use crate::settings::apply_icon_fallbacks_with_dirs;
 

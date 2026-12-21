@@ -1,4 +1,4 @@
-use libabar::{BarLayout, DisplayMode, Island, Segment, SubmenuItemConfig};
+use abar_core::{BarLayout, DisplayMode, Island, Segment, SubmenuItemConfig};
 use serde::Deserialize;
 
 use super::modules::Modules;

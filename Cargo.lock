@@ -6,10 +6,10 @@ version = 4
 name = "abar"
 version = "0.3.1"
 dependencies = [
+ "abar-core",
  "abar-gui-ui",
  "abar-wayland",
  "clap",
- "libabar",
  "rustix",
  "serde",
  "serde_ignored",
@@ -20,6 +20,20 @@ dependencies = [
  "tracing-subscriber",
  "wayland-client",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "abar-core"
+version = "0.3.1"
+dependencies = [
+ "jiff",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -788,20 +802,6 @@ name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
-
-[[package]]
-name = "libabar"
-version = "0.3.1"
-dependencies = [
- "jiff",
- "rustix",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
- "tokio",
- "tracing",
-]
 
 [[package]]
 name = "libc"

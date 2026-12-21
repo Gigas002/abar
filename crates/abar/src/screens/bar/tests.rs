@@ -1,10 +1,10 @@
 use std::time::{Duration, Instant};
 
+use abar_core::PointerAction;
+use abar_core::model::{BarLayout, Island, Segment, SegmentEvents, SubmenuItemConfig};
+use abar_core::modules::{ModuleUpdate, Pending};
 use abar_gui_ui::IconCache;
 use abar_wayland::{BarId, Button, Event, PopupId, Target};
-use libabar::PointerAction;
-use libabar::model::{BarLayout, Island, Segment, SegmentEvents, SubmenuItemConfig};
-use libabar::modules::{ModuleUpdate, Pending};
 
 use super::view_model::compute_bar;
 use super::{BarScreen, Highlight, Menu, Request, TOOLTIP_DELAY, Tooltip};

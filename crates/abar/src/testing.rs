@@ -5,10 +5,10 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use abar_core::PointerAction;
+use abar_core::model::{BarColors, BarLayout, BarSpec, BarStyle};
+use abar_core::modules::Pending;
 use abar_wayland::{BarId, Event, Image, PopupId, PopupSpec};
-use libabar::PointerAction;
-use libabar::model::{BarColors, BarLayout, BarSpec, BarStyle};
-use libabar::modules::Pending;
 
 use crate::error::RunError;
 use crate::screens::bar::ClockControl;
@@ -212,7 +212,7 @@ pub fn spec(layout: BarLayout) -> BarSpec {
 }
 
 /// What the modules posted: `modules`' updates.
-pub fn pending(modules: Vec<libabar::modules::ModuleUpdate>) -> Pending {
+pub fn pending(modules: Vec<abar_core::modules::ModuleUpdate>) -> Pending {
     Pending {
         modules,
         #[cfg(feature = "tray")]

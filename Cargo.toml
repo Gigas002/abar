@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/libabar", "crates/abar-gui-ui", "crates/abar-wayland", "crates/abar"]
+members = ["crates/abar-core", "crates/abar-gui-ui", "crates/abar-wayland", "crates/abar"]
 resolver = "3"
 
 [workspace.package]

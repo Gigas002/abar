@@ -1,6 +1,6 @@
 //! The segment under the pointer, and the command a click or wheel step runs there.
 
-use libabar::PointerAction;
+use abar_core::PointerAction;
 
 use super::layout::{ComputedBar, PlacedSegment};
 

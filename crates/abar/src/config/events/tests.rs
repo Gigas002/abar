@@ -33,14 +33,14 @@ fn events_for_module_reads_builtin_and_custom_tables() {
 #[test]
 fn every_segment_takes_its_module_s_events() {
     let cfg = parse(EXAMPLE_CONFIG);
-    let mut layout = libabar::BarLayout {
-        left: vec![libabar::Island {
+    let mut layout = abar_core::BarLayout {
+        left: vec![abar_core::Island {
             segments: vec![
-                libabar::Segment::new("clock", "clock"),
-                libabar::Segment::new("nothing-configured", "x"),
+                abar_core::Segment::new("clock", "clock"),
+                abar_core::Segment::new("nothing-configured", "x"),
             ],
         }],
-        ..libabar::BarLayout::default()
+        ..abar_core::BarLayout::default()
     };
     layout.left[0].segments[1].events.on_left_click = Some("stale".into());
     super::apply_module_events(&mut layout, &cfg);
@@ -50,6 +50,6 @@ fn every_segment_takes_its_module_s_events() {
     );
     assert_eq!(
         layout.left[0].segments[1].events,
-        libabar::SegmentEvents::default()
+        abar_core::SegmentEvents::default()
     );
 }

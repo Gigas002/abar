@@ -1,9 +1,9 @@
 use std::path::Path;
 
+use abar_core::modules::tray::AppIconTheme;
+use abar_core::modules::tray::ipc::{MinimalTrayItem, TrayItemStatus};
 use abar_gui_ui::IconCache;
 use abar_gui_ui::testing::write_test_png;
-use libabar::modules::tray::AppIconTheme;
-use libabar::modules::tray::ipc::{MinimalTrayItem, TrayItemStatus};
 
 use super::choose_icon;
 

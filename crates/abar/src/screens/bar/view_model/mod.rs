@@ -2,8 +2,8 @@
 //! under the pointer and the command a click runs there, and the model's colors, spacing
 //! and placed islands as `abar-gui-ui`'s plain values.
 
+use abar_core::model::{BarColors, BarStyle, DisplayMode};
 use abar_gui_ui::{Look, Palette, Pill, PillSegment, Shows};
-use libabar::model::{BarColors, BarStyle, DisplayMode};
 
 pub mod hit_test;
 pub mod layout;

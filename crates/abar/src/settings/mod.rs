@@ -1,6 +1,6 @@
+use abar_core::{BarColors, BarLayout, BarSpec, BarStyle, DisplayMode, ModuleConfigs};
 use abar_gui_ui::atoms::icon::{default_search_dirs, resolve_icon};
 use abar_gui_ui::tokens::color::parse_hex_rgba_to_bgra;
-use libabar::{BarColors, BarLayout, BarSpec, BarStyle, DisplayMode, ModuleConfigs};
 
 use crate::cli::Cli;
 use crate::config::{self, Base as ConfigBase, Config};
@@ -117,7 +117,7 @@ fn build_module_configs(
 ) -> ModuleConfigs {
     #[cfg(feature = "clock")]
     let clock = {
-        use libabar::modules::clock::{ClockConfig, parse_tz};
+        use abar_core::modules::clock::{ClockConfig, parse_tz};
         _config.clock.as_ref().map(|c| {
             let formats = c
                 .formats
@@ -135,7 +135,7 @@ fn build_module_configs(
             // Prime the clock segment with the current time so it's never blank.
             let fmt = cfg.formats.first().map_or("%H:%M", |s| s.as_str());
             let tz = cfg.timezones.first();
-            let initial = libabar::modules::clock::current_label(fmt, tz);
+            let initial = abar_core::modules::clock::current_label(fmt, tz);
             set_segment_label(_layout, "clock", &initial);
 
             cfg
@@ -144,7 +144,7 @@ fn build_module_configs(
 
     #[cfg(feature = "keyboard")]
     let keyboard = {
-        use libabar::modules::keyboard::KeyboardConfig;
+        use abar_core::modules::keyboard::KeyboardConfig;
         _config.keyboard.as_ref().map(|k| KeyboardConfig {
             exec: k.exec.clone(),
         })
@@ -152,7 +152,7 @@ fn build_module_configs(
 
     #[cfg(feature = "workspaces")]
     let workspaces = {
-        use libabar::modules::workspaces::{VisibilityMode, WorkspacesConfig, trim_alpha};
+        use abar_core::modules::workspaces::{VisibilityMode, WorkspacesConfig, trim_alpha};
         let theme_ws = _theme.workspaces.as_ref().cloned().unwrap_or_default();
         let visibility_mode = theme_ws
             .visibility_mode
@@ -175,7 +175,7 @@ fn build_module_configs(
 
     #[cfg(feature = "window")]
     let window = {
-        use libabar::modules::window::WindowConfig;
+        use abar_core::modules::window::WindowConfig;
         let max_length = _config
             .window
             .as_ref()
@@ -188,7 +188,7 @@ fn build_module_configs(
 
     #[cfg(feature = "mpris")]
     let mpris = {
-        use libabar::modules::mpris::MprisConfig;
+        use abar_core::modules::mpris::MprisConfig;
         let max_length = _config
             .mpris
             .as_ref()
@@ -201,8 +201,8 @@ fn build_module_configs(
 
     #[cfg(feature = "tray")]
     let tray = {
-        use libabar::SegmentEvents;
-        use libabar::modules::tray::TrayConfig;
+        use abar_core::SegmentEvents;
+        use abar_core::modules::tray::TrayConfig;
         _config.tray.as_ref().map(|t| {
             set_segment_label(_layout, "tray", "");
             let events = t
@@ -217,7 +217,7 @@ fn build_module_configs(
                 })
                 .unwrap_or_default();
             use crate::config::AppIconTheme as Cfg;
-            use libabar::modules::tray::AppIconTheme;
+            use abar_core::modules::tray::AppIconTheme;
             TrayConfig {
                 exec: t.exec.clone(),
                 feed_id: t.feed_id,

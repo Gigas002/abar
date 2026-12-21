@@ -4,9 +4,9 @@ use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use abar_core::model::BarSpec;
+use abar_core::modules::{Mailbox, ModuleConfigs};
 use abar_gui_ui::{IconCache, IconLookupMode};
-use libabar::model::BarSpec;
-use libabar::modules::{Mailbox, ModuleConfigs};
 
 use crate::error::RunError;
 use crate::screens::bar::BarScreen;
@@ -32,7 +32,7 @@ pub fn run(settings: Settings) -> ExitCode {
 /// Starts the modules' tasks, connects, and runs the loop. Exec scripts are stopped on
 /// every way out.
 fn start(spec: BarSpec, modules: ModuleConfigs) -> Result<(), RunError> {
-    let runtime = libabar::spawn::ensure_runtime()?;
+    let runtime = abar_core::spawn::ensure_runtime()?;
 
     let io_err = |source| RunError::Io {
         path: "wakeup socket".into(),
@@ -53,7 +53,7 @@ fn start(spec: BarSpec, modules: ModuleConfigs) -> Result<(), RunError> {
         unused_mut,
         reason = "the tray is taken out only with the tray feature"
     )]
-    let mut tasks = libabar::tasks::start(runtime, modules, &spec.layout, &mailbox);
+    let mut tasks = abar_core::tasks::start(runtime, modules, &spec.layout, &mailbox);
 
     let mut screen = BarScreen::new(
         spec,

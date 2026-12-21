@@ -1,9 +1,9 @@
 //! The icon a tray item shows: in the user's themes, or the app's own directory.
 
+use abar_core::modules::tray::AppIconTheme;
+use abar_core::modules::tray::ipc::MinimalTrayItem;
 use abar_gui_ui::IconCache;
 use abar_gui_ui::atoms::icon::resolve_in_app_dir;
-use libabar::modules::tray::AppIconTheme;
-use libabar::modules::tray::ipc::MinimalTrayItem;
 
 #[cfg(test)]
 mod tests;
