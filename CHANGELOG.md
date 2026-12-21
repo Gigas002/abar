@@ -4,6 +4,10 @@
 
 ### Changed
 
+- The crates moved into `crates/`, each in the folder of its name.
+- **Breaking**: `libabar` is now `abar-core` (Rust path `abar_core`); depend
+  on `abar-core` instead.
+- Tags no longer publish to crates.io for now: a release is on GitHub only.
 - Dependencies updated to their latest releases, including `resvg` 0.51.
 
 ## [0.3.0] — 08.12.2026
