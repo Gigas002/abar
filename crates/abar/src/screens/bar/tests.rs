@@ -59,6 +59,7 @@ fn screen() -> BarScreen {
         Event::Configure {
             bar: BAR,
             width: 800,
+            height: 0,
         },
         Instant::now(),
     );
@@ -146,19 +147,13 @@ fn hovering_a_segment_repaints_it_and_its_tooltip_follows_after_the_delay() {
     let early = now + TOOLTIP_DELAY - Duration::from_millis(1);
     assert!(screen.due_tooltip(early).is_empty());
     let shown = screen.due_tooltip(now + TOOLTIP_DELAY);
-    let Request::OpenTooltip {
-        bar,
-        lines,
-        anchor_x,
-        anchor_right,
-    } = &shown[0]
-    else {
+    let Request::OpenTooltip { bar, lines, anchor } = &shown[0] else {
         panic!("{shown:?}");
     };
     let (x, _) = at(&screen, 1);
     assert_eq!(*bar, BAR);
     assert_eq!(lines, &["first", "second"]);
-    assert!(*anchor_x < x && x < *anchor_right);
+    assert!(anchor.x < x && x < anchor.x + anchor.width);
     assert_eq!(screen.tooltip_timeout(now), None, "shown once");
 
     screen.tooltip_opened(Tooltip {
@@ -496,7 +491,7 @@ fn a_bar_that_goes_away_takes_the_pointer_and_the_tooltip_with_it() {
         width: 10,
     });
     assert_eq!(screen.bar_gone(BAR), [Request::ClosePopup(PopupId(5))]);
-    assert_eq!(screen.width(BAR), None);
+    assert_eq!(screen.length(BAR), None);
     assert_eq!(screen.highlight(BAR), Highlight::default());
     let mut clock = FakeClock::default();
     assert!(
@@ -524,4 +519,26 @@ fn module_updates_change_the_bar_only_when_they_differ() {
         "an icon not found is not shown"
     );
     lay_out(&mut screen);
+}
+
+#[test]
+fn a_side_bar_is_as_long_as_the_compositor_makes_it_tall() {
+    let placed = spec(BarLayout::default()).with_placement(abar_core::BarPlacement {
+        edge: abar_core::BarEdge::Right,
+        ..Default::default()
+    });
+    let mut screen = BarScreen::new(
+        placed,
+        #[cfg(feature = "tray")]
+        None,
+    );
+    screen.handle(
+        Event::Configure {
+            bar: BAR,
+            width: 0,
+            height: 700,
+        },
+        Instant::now(),
+    );
+    assert_eq!(screen.length(BAR), Some(700));
 }

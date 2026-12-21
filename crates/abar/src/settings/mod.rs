@@ -1,4 +1,7 @@
-use abar_core::{BarColors, BarLayout, BarSpec, BarStyle, DisplayMode, ModuleConfigs};
+use abar_core::{
+    BarColors, BarEdge, BarLayer, BarLayout, BarPlacement, BarSpec, BarStyle, DisplayMode,
+    ModuleConfigs,
+};
 use abar_gui_ui::atoms::icon::{default_search_dirs, resolve_icon};
 use abar_gui_ui::tokens::color::parse_hex_rgba_to_bgra;
 
@@ -26,6 +29,7 @@ impl Settings {
 
         let theme_base = theme.base.clone().unwrap_or_default();
         let config_base = config.base.clone().unwrap_or_default();
+        let placement = placement(&config_base)?;
 
         let icon_prefer_theme = config
             .icons
@@ -92,7 +96,8 @@ impl Settings {
                     ..defaults
                 },
                 layout,
-            ),
+            )
+            .with_placement(placement),
             modules: module_configs,
         })
     }
@@ -268,6 +273,43 @@ fn set_segment_label(layout: &mut BarLayout, module_id: &str, label: &str) {
             }
         }
     }
+}
+
+/// Where `[base]` puts the bar: `position`, `layer` and a side bar's `width`.
+fn placement(base: &ConfigBase) -> Result<BarPlacement, Error> {
+    let edge = match base.position.as_deref() {
+        None => BarEdge::Top,
+        Some(v) => match v.to_ascii_lowercase().as_str() {
+            "top" => BarEdge::Top,
+            "bottom" => BarEdge::Bottom,
+            "left" => BarEdge::Left,
+            "right" => BarEdge::Right,
+            _ => return Err(Error::Position(v.to_owned())),
+        },
+    };
+    let layer = match base.layer.as_deref() {
+        None => BarLayer::Top,
+        Some(v) => match v.to_ascii_lowercase().as_str() {
+            "background" => BarLayer::Background,
+            "bottom" => BarLayer::Bottom,
+            "top" => BarLayer::Top,
+            "overlay" => BarLayer::Overlay,
+            _ => return Err(Error::Layer(v.to_owned())),
+        },
+    };
+    if let Some(width) = base.width {
+        if !(width.is_finite() && width > 0.0 && width <= 4096.0) {
+            return Err(Error::BarWidth(width));
+        }
+        if !edge.is_vertical() {
+            tracing::warn!(width, "width sizes only a left or right bar; ignored");
+        }
+    }
+    Ok(BarPlacement {
+        edge,
+        layer,
+        width: base.width.filter(|_| edge.is_vertical()),
+    })
 }
 
 /// Enable Pango markup on workspaces segments when the theme provides `active_color` or

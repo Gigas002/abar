@@ -4,6 +4,16 @@ font_name = "NotoSans Nerd Font"
 font_size = 16
 # themes are looked-up at ~/.config/abar/themes, e.g. theme.toml in this directory
 theme = "theme.toml"
+# Where the bar sits: "top" (default), "bottom", "left" or "right". A left or right bar
+# stacks everything top to bottom: [layout] left is its top, center its middle and right
+# its bottom.
+# position = "top"
+# The layer-shell layer it is drawn in: "background", "bottom", "top" (default) or
+# "overlay" (over fullscreen windows too).
+# layer = "top"
+# A left or right bar's width, in pixels; without it, its widest island's. Labels wider
+# than the bar are cut.
+# width = 48
 
 # Icon lookup configuration.
 [icons]

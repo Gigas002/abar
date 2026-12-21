@@ -38,6 +38,9 @@ abar follows XDG conventions:
 
 See [`examples/config.toml`](examples/config.toml) and
 [`examples/theme.toml`](examples/theme.toml) for annotated reference configs.
+`[base]` `position` puts the bar at the `top` (default), `bottom`, `left` or
+`right` edge (a side bar stacks its modules), and `layer` picks the
+layer-shell layer (`background`, `bottom`, `top`, `overlay`).
 
 A config or theme that is not valid TOML, or has a wrong type somewhere,
 stops abar with the file, line and column of the problem. Unknown keys

@@ -262,6 +262,94 @@ fn a_segment_without_a_tooltip_shows_none() {
     assert!(!abar.log().contains("tooltip shown"), "{}", abar.log());
 }
 
+/// `(start, end)` rows of each run of `color` in column `x`.
+fn column_runs(img: &Image, x: u32, color: [u8; 3]) -> Vec<(u32, u32)> {
+    let mut runs = Vec::new();
+    let mut start = None;
+    for y in 0..=img.height {
+        let inside = y < img.height && img.pixel(x, y) == color;
+        match (inside, start) {
+            (true, None) => start = Some(y),
+            (false, Some(s)) => {
+                runs.push((s, y));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    runs
+}
+
+#[test]
+fn a_left_bar_runs_down_the_edge_and_opens_its_menu_beside_it() {
+    let sway = sway_or_skip!();
+    let config = probe_config("") + LAYOUT;
+    let config = config.replacen("[base]\n", "[base]\nposition = \"left\"\n", 1);
+    let mut abar = Abar::start(&sway, &config);
+    let strip = |sway: &Sway| sway.screenshot(0, 0, 200, common::HEIGHT);
+    // The islands' columns, found on a row inside the top island, and the islands down
+    // the middle of those columns.
+    let (cols, islands) = wait_for("islands drawn down the left", || {
+        let img = strip(&sway);
+        let y = (0..img.height).find(|&y| (0..img.width).any(|x| img.pixel(x, y) == ISLAND_BG))?;
+        let cols = runs(&img, y + 2, ISLAND_BG);
+        let mid = (cols.first()?.0 + cols.first()?.1) / 2;
+        let islands = column_runs(&img, mid, ISLAND_BG);
+        (islands.len() >= 2).then_some((cols[0], islands))
+    });
+    assert!(cols.0 < 10, "the bar is at the left edge: {cols:?}");
+    assert!(cols.1 < 120, "and narrow: {cols:?}");
+    assert!(islands[0].0 < 20, "probe at the top: {islands:?}");
+    let menu = *islands.last().unwrap();
+    assert!(
+        menu.1 > common::HEIGHT - 20,
+        "menu at the bottom: {islands:?}"
+    );
+
+    // Its menu opens to the right of the bar, level with the segment.
+    let bar_width = cols.1 + cols.0;
+    let mut pointer = abar.pointer(&sway);
+    pointer.move_to((cols.0 + cols.1) / 2, (menu.0 + menu.1) / 2);
+    pointer.click(BTN_LEFT);
+    let beside = |sway: &Sway| sway.screenshot(bar_width, 0, 300, common::HEIGHT);
+    let (rows, item_cols) = wait_for("submenu drawn beside the bar", || {
+        let img = beside(&sway);
+        let x = (0..img.width).find(|&x| (0..img.height).any(|y| img.pixel(x, y) == ISLAND_BG))?;
+        let rows = column_runs(&img, x + 2, ISLAND_BG);
+        let first = *rows.first()?;
+        Some((first, runs(&img, first.0 + 2, ISLAND_BG)))
+    });
+    assert!(item_cols[0].0 < 20, "right beside the bar: {item_cols:?}");
+    assert!(
+        rows.1 > menu.0,
+        "level with the segment: {rows:?}, {menu:?}"
+    );
+
+    // Two items: click in the lower half.
+    let second_y = rows.0 + (rows.1 - rows.0) * 3 / 4;
+    pointer.move_to(bar_width + (item_cols[0].0 + item_cols[0].1) / 2, second_y);
+    pointer.click(BTN_LEFT);
+    assert_eq!(abar.wait_for_file("menu", "second"), "second\n");
+}
+
+#[test]
+fn a_bottom_bar_sits_at_the_bottom() {
+    let sway = sway_or_skip!();
+    let config = probe_config("") + LAYOUT;
+    let config = config.replacen("[base]\n", "[base]\nposition = \"bottom\"\n", 1);
+    let _abar = Abar::start(&sway, &config);
+    let bottom = |sway: &Sway| sway.screenshot(0, common::HEIGHT - 80, common::WIDTH, 80);
+    let rows = wait_for("islands drawn at the bottom", || {
+        let rows = island_rows(&bottom(&sway));
+        (!rows.is_empty()).then_some(rows)
+    });
+    assert!(
+        *rows.last().unwrap() > 70,
+        "the bar ends at the bottom: {rows:?}"
+    );
+    assert!(island_rows(&top(&sway)).is_empty(), "nothing at the top");
+}
+
 #[test]
 fn sigterm_exits_cleanly() {
     let sway = sway_or_skip!();

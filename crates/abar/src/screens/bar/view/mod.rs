@@ -23,8 +23,9 @@ impl Painter {
         Self { font: None, icons }
     }
 
-    /// Lays out `spec` on a bar `width` wide, loading the font first if needed.
-    pub fn layout(&mut self, spec: &BarSpec, width: u32) -> Result<ComputedBar, RenderError> {
+    /// Lays out `spec` on a bar `length` long (wide at the top or bottom, tall down a
+    /// side), loading the font first if needed.
+    pub fn layout(&mut self, spec: &BarSpec, length: u32) -> Result<ComputedBar, RenderError> {
         // Loaded once; avoids fontconfig rescanning on every repaint.
         if self.font.is_none() {
             self.font = Some(FontContext::new(
@@ -35,7 +36,7 @@ impl Painter {
         let Some(font) = self.font.as_ref() else {
             unreachable!("the font was just loaded");
         };
-        Ok(compute_bar(spec, width, &|text, is_markup| {
+        Ok(compute_bar(spec, length, &|text, is_markup| {
             if is_markup {
                 font.measure_markup(text)
             } else {

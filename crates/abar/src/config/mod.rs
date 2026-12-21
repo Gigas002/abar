@@ -42,6 +42,12 @@ pub struct Base {
     pub font_name: Option<String>,
     pub font_size: Option<f64>,
     pub theme: Option<String>,
+    /// The layer-shell layer: `background`, `bottom`, `top` (default) or `overlay`.
+    pub layer: Option<String>,
+    /// The screen edge: `top` (default), `bottom`, `left` or `right`.
+    pub position: Option<String>,
+    /// A left or right bar's width; its widest island when absent.
+    pub width: Option<f64>,
 }
 
 /// Icon lookup configuration.
@@ -59,6 +65,9 @@ impl Default for Base {
             font_name: Some("NotoSans Nerd Font".to_string()),
             font_size: Some(14.0),
             theme: Some("theme.toml".to_string()),
+            layer: None,
+            position: None,
+            width: None,
         }
     }
 }
