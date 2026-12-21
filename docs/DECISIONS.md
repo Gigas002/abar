@@ -281,3 +281,23 @@ configure acks and the pointer frames), at sctk's protocol versions. **Alternati
 keeping the raw `wayland-client` code. **Cost**: a dependency with its own release pace;
 `abar-wayland` no longer depends on `tempfile` or `wayland-protocols-wlr`.
 
+## 2026-12-22 Bars at any edge and in any layer
+
+**Decision** (the user, through the QA selector): `[base]` gains `position` (`top`,
+`bottom`, `left`, `right`; default `top`), `layer` (`background`, `bottom`, `top`,
+`overlay`; default `top`) and `width` (a side bar's, in logical pixels). Defaults keep
+the bar as it was. A left or right bar lays out vertically: the layout's left, center and
+right regions become its top, middle and bottom, islands are stacked and span the bar,
+and an island's segments are stacked and centred across it. `width` absent is the
+widest island's need; a label wider than the bar is cut. Popups open away from the
+bar's edge (beside a side bar, above a bottom one), slid along it and flipped by the
+compositor when they would leave the output.
+
+How (internal): `abar-wayland` has its own `Placement` (it depends on no workspace
+crate); the frontend maps the model's `BarPlacement` to it at connect. A configure now
+carries the height too, and the frontend takes the bar's length from the width or the
+height by its edge. Popup anchors are the segment's rectangle; the shell stretches it
+across the bar's thickness. **Why**: the user asked for layers and the four positions.
+**Alternatives**: rotating the horizontal layout (unreadable text), or a side bar that
+lays its segments out side by side (too wide). **Cost**: a second layout pass to keep.
+
