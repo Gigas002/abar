@@ -16,7 +16,7 @@ right = []
 
 const EXAMPLE_CONFIG: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../examples/config.toml"
+    "/../../examples/config.toml"
 ));
 
 fn parse(raw: &str) -> Config {
@@ -235,7 +235,7 @@ fn unknown_keys_are_found_everywhere() {
 
 #[test]
 fn shipped_examples_have_no_unknown_keys() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let mut checked = 0;
     for entry in std::fs::read_dir(&dir).unwrap() {
         let path = entry.unwrap().path();

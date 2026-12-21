@@ -9,7 +9,7 @@ foreground_color = "#c74dedFF"
 
 const EXAMPLE_THEME: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../examples/theme.toml"
+    "/../../examples/theme.toml"
 ));
 
 #[test]

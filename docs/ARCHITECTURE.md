@@ -15,8 +15,8 @@ onto this repository.
 | `abar-gui-ui` | Design system | The look, from plain values: colors, the font's size and spacing, text and markup, icons, shapes, a bar of pills, a popup's rows |
 | `abar` | Frontend | The binary: cli, config, settings, logger, the loop wiring the three crates, the bar's screen (state, view model, view: layout and hit-testing) and its module widgets |
 
-What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit at the
-repository root, not in `crates/` (§2).
+What each may depend on, and who owns what: [CRATES.md](CRATES.md). The crates sit in
+`crates/` (§2).
 
 ---
 
@@ -140,11 +140,11 @@ crates/
     src/                #   ui/ (the loop, input), screens/, widgets/
 ```
 
-Names are the project's: an existing `lib<name>` or `<name>-cli` keeps its name, as long as
-the layers stay apart. **This repository** keeps its crates at the root, not in `crates/`:
-§0 lists them. Shared dependency versions live in `[workspace.dependencies]`, the
-workspace's own crates included; crates use `name.workspace = true`. Every crate has
-`[lints] workspace = true`.
+Names are the project's: an existing `lib<name>` or `<name>-cli` keeps its name, as long
+as the layers stay apart. **This repository** keeps its crates in `crates/`, each in the
+folder of its name: §0 lists them. Shared dependency versions live in
+`[workspace.dependencies]`, the workspace's own crates included; crates use
+`name.workspace = true`. Every crate has `[lints] workspace = true`.
 
 ---
 
@@ -360,7 +360,7 @@ Tests must never touch the user's real files, services or network:
 - Network code is tested against a local mock server, never a live API.
 - Tests that need real hardware or services are `#[ignore]`, with the reason in the
   attribute and a manual checklist in the docs.
-- `abar/tests/live.rs` runs the `abar` binary in a **headless sway**
+- `crates/abar/tests/live.rs` runs the `abar` binary in a **headless sway**
   (`WLR_BACKENDS=headless`, its own `XDG_RUNTIME_DIR`), clicks it with a
   `zwlr_virtual_pointer_v1` and reads back what it drew with `grim`; this is
   what covers `abar-wayland` and abar's real ports (`app/`); the loop itself is

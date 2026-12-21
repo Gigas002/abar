@@ -6,7 +6,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  # abar/tests/live.rs runs abar in a headless sway; fail instead of skipping
+  # crates/abar/tests/live.rs runs abar in a headless sway; fail instead of skipping
   # when sway or grim is missing.
   ABAR_LIVE_TESTS: "1"
 

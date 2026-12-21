@@ -7,7 +7,7 @@ fn parse(raw: &str) -> Config {
 
 const EXAMPLE_CONFIG: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../examples/config.toml"
+    "/../../examples/config.toml"
 ));
 
 #[test]

@@ -7,7 +7,7 @@ module, no segment and no look: the frontend paints images and decides what each
 does.
 
 May depend on: no workspace crate; restricted libraries: `wayland-client`,
-`wayland-protocols`, `wayland-protocols-wlr` ([docs/CRATES.md](../docs/CRATES.md)).
+`wayland-protocols`, `wayland-protocols-wlr` ([docs/CRATES.md](../../docs/CRATES.md)).
 
 | Module | What |
 | ------ | ---- |
