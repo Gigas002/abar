@@ -7,7 +7,7 @@ updates to, the updates applied to the bar, and running commands. Headless: no W
 no drawing, no config files, no command line.
 
 May depend on: no workspace crate; restricted libraries: `serde_json`
-([docs/CRATES.md](../../docs/CRATES.md)).
+([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

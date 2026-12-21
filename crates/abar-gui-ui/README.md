@@ -5,7 +5,7 @@ BGRA frames at any scale. It knows no module, no segment and no Wayland: the fro
 turns its model into pills.
 
 May depend on: no workspace crate; restricted libraries: `parley`, `resvg`, `vello_cpu`
-([docs/CRATES.md](../../docs/CRATES.md)).
+([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

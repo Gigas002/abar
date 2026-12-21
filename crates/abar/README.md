@@ -4,7 +4,7 @@ The binary: reads the command line, the config and the theme, resolves them into
 bar's settings, and runs the bar.
 
 May depend on: `abar-core`, `abar-gui-ui`, `abar-wayland`; restricted libraries: `clap`,
-`toml`, `tracing-subscriber` ([docs/CRATES.md](../../docs/CRATES.md)).
+`toml`, `tracing-subscriber` ([crates/README.md](../README.md)).
 
 | Module | What |
 | ------ | ---- |

@@ -51,7 +51,7 @@ messages; their targets name the new crates (`abar_wayland`, `abar::…`).
 | abar | `screens/bar/` | State (layout, hover, pressed, menu, tooltip); `view_model/` (pills placed, hit-testing); `view/` (the painted bar and popups) |
 | abar | `app/` | Start-up (modules' tasks, signals), the real ports |
 
-**Crate rules**: [CRATES.md](CRATES.md) as agreed; no change.
+**Crate rules**: [CRATES.md](../crates/README.md) as agreed; no change.
 
 **Screens**: one, the bar (its popups are part of it).
 
