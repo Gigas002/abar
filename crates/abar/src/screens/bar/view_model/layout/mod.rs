@@ -9,6 +9,8 @@ pub struct IslandMetrics {
     pub height: f64,
     /// Each segment's width, in order.
     pub segment_widths: Vec<f64>,
+    /// Each segment's height, in order (a side bar stacks them).
+    pub segment_heights: Vec<f64>,
 }
 
 /// Island ready to paint with absolute coordinates.
@@ -60,10 +62,14 @@ pub struct PlacedSegment {
 pub struct ComputedBar {
     /// Width.
     pub width: u32,
-    /// Height: the tallest island and the bar's padding.
+    /// Height: the tallest island and the bar's padding (a top or bottom bar), or the
+    /// compositor's (a side bar).
     pub height: u32,
-    /// Every island, left region first.
+    /// Every island, left (or top) region first.
     pub islands: Vec<PlacedIsland>,
+    /// Whether the bar runs down a side: regions, islands and segments stacked top to
+    /// bottom.
+    pub vertical: bool,
 }
 
 /// One bar region's islands and their measured sizes.
@@ -128,6 +134,142 @@ pub fn layout_regions(
         width: bar_width.round() as u32,
         height: bar_height.round() as u32,
         islands,
+        vertical: false,
+    }
+}
+
+/// Lay out islands down a side bar `bar_height` tall: the top, center and bottom regions
+/// (the layout's left, center and right), each island the bar's width less its padding
+/// and its segments stacked, centred across it. `bar_width` `None` is the widest island's
+/// need and the bar's padding.
+pub fn layout_column(
+    bar_height: u32,
+    bar_width: Option<f64>,
+    style: &BarStyle,
+    top: RegionLayout<'_>,
+    center: RegionLayout<'_>,
+    bottom: RegionLayout<'_>,
+) -> ComputedBar {
+    let bar_height = f64::from(bar_height);
+    let needed = [top.metrics, center.metrics, bottom.metrics]
+        .into_iter()
+        .flatten()
+        .map(|m| column_width(m, style))
+        .fold(0.0_f64, f64::max);
+    let bar_width = bar_width.unwrap_or(needed + 2.0 * style.bar_padding_x);
+    let island_width = (bar_width - 2.0 * style.bar_padding_x).max(1.0);
+
+    let column = |metrics: &[IslandMetrics]| {
+        let heights: Vec<f64> = metrics.iter().map(|m| column_height(m, style)).collect();
+        let total =
+            heights.iter().sum::<f64>() + style.island_gap * metrics.len().saturating_sub(1) as f64;
+        (heights, total)
+    };
+    let (top_heights, _) = column(top.metrics);
+    let (center_heights, center_total) = column(center.metrics);
+    let (bottom_heights, bottom_total) = column(bottom.metrics);
+
+    let mut islands = Vec::new();
+    let top_y = style.bar_padding_y;
+    let center_y = ((bar_height - center_total) / 2.0).max(style.bar_padding_y);
+    let bottom_y = (bar_height - style.bar_padding_y - bottom_total).max(style.bar_padding_y);
+    for (region, heights, y) in [
+        (&top, &top_heights, top_y),
+        (&center, &center_heights, center_y),
+        (&bottom, &bottom_heights, bottom_y),
+    ] {
+        let mut y = y;
+        for ((island, metric), &height) in region.islands.iter().zip(region.metrics).zip(heights) {
+            islands.push(place_island_vertical(
+                style.bar_padding_x,
+                y,
+                island_width,
+                height,
+                metric,
+                style,
+                &island.segments,
+            ));
+            y += height + style.island_gap;
+        }
+    }
+
+    ComputedBar {
+        width: bar_width.round().max(1.0) as u32,
+        height: bar_height.round() as u32,
+        islands,
+        vertical: true,
+    }
+}
+
+/// An island's side padding, from its measured width (icon-only islands pad to a square).
+fn island_pad_x(metric: &IslandMetrics, style: &BarStyle) -> f64 {
+    let gaps = style.segment_gap * metric.segment_widths.len().saturating_sub(1) as f64;
+    let inner_w: f64 = metric.segment_widths.iter().sum::<f64>() + gaps;
+    (metric.width - inner_w) / 2.0
+}
+
+/// The width an island needs with its segments stacked: the widest and its side padding.
+fn column_width(metric: &IslandMetrics, style: &BarStyle) -> f64 {
+    let widest = metric
+        .segment_widths
+        .iter()
+        .copied()
+        .fold(0.0_f64, f64::max);
+    widest + 2.0 * island_pad_x(metric, style)
+}
+
+/// An island's height with its segments stacked: theirs, the gaps between, and padding.
+fn column_height(metric: &IslandMetrics, style: &BarStyle) -> f64 {
+    if metric.segment_heights.is_empty() {
+        return metric.height;
+    }
+    let gaps = style.segment_gap * metric.segment_heights.len().saturating_sub(1) as f64;
+    metric.segment_heights.iter().sum::<f64>() + gaps + 2.0 * style.island_padding_y
+}
+
+fn place_island_vertical(
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    metric: &IslandMetrics,
+    style: &BarStyle,
+    segments: &[Segment],
+) -> PlacedIsland {
+    let mut seg_y = y + style.island_padding_y;
+    let placed_segments = segments
+        .iter()
+        .zip(metric.segment_widths.iter().zip(&metric.segment_heights))
+        .map(|(segment, (&seg_w, &seg_h))| {
+            let seg_w = seg_w.min(width);
+            let placed = placed_segment(segment, x + (width - seg_w) / 2.0, seg_y, seg_w, seg_h);
+            seg_y += seg_h + style.segment_gap;
+            placed
+        })
+        .collect();
+    PlacedIsland {
+        x,
+        y,
+        width,
+        height,
+        segments: placed_segments,
+    }
+}
+
+fn placed_segment(segment: &Segment, x: f64, y: f64, width: f64, height: f64) -> PlacedSegment {
+    PlacedSegment {
+        module_id: segment.module_id.clone(),
+        label: segment.label.clone(),
+        icon_name: segment.icon_name.clone(),
+        display_mode: segment.display_mode,
+        events: segment.events.clone(),
+        use_markup: segment.use_markup,
+        submenu: segment.submenu.clone(),
+        tooltip: segment.tooltip.clone(),
+        x,
+        y,
+        width,
+        height,
     }
 }
 
@@ -177,10 +319,7 @@ fn place_island(
 ) -> PlacedIsland {
     // Derive pad_x from the actual measured width so placement always matches measurement,
     // regardless of whether the island uses text or icon padding.
-    let gaps = style.segment_gap * metric.segment_widths.len().saturating_sub(1) as f64;
-    let inner_w: f64 = metric.segment_widths.iter().sum::<f64>() + gaps;
-    let pad_x = (metric.width - inner_w) / 2.0;
-    let mut seg_x = x + pad_x;
+    let mut seg_x = x + island_pad_x(metric, style);
     let inner_h = metric.height - 2.0 * style.island_padding_y;
     let seg_y = y + style.island_padding_y;
 
@@ -194,20 +333,7 @@ fn place_island(
         .iter()
         .zip(widths.iter())
         .map(|(segment, &seg_w)| {
-            let placed = PlacedSegment {
-                module_id: segment.module_id.clone(),
-                label: segment.label.clone(),
-                icon_name: segment.icon_name.clone(),
-                display_mode: segment.display_mode,
-                events: segment.events.clone(),
-                use_markup: segment.use_markup,
-                submenu: segment.submenu.clone(),
-                tooltip: segment.tooltip.clone(),
-                x: seg_x,
-                y: seg_y,
-                width: seg_w,
-                height: inner_h,
-            };
+            let placed = placed_segment(segment, seg_x, seg_y, seg_w, inner_h);
             seg_x += seg_w + style.segment_gap;
             placed
         })
@@ -222,13 +348,14 @@ fn place_island(
     }
 }
 
-/// Measure all islands and run the layout pass for `spec` at `bar_width`.
+/// Measure all islands and run the layout pass for `spec` on a bar `length` long: its
+/// width at the top or bottom, its height down a side.
 ///
 /// `measure(text, is_markup)` returns `(width, height)` in pixels.  When `is_markup` is true the
 /// text contains Pango markup and measurement must use `set_markup`; otherwise `set_text` is used.
 pub fn compute_bar(
     spec: &BarSpec,
-    bar_width: u32,
+    length: u32,
     measure: &impl Fn(&str, bool) -> (f64, f64),
 ) -> ComputedBar {
     let left_metrics = spec
@@ -250,8 +377,27 @@ pub fn compute_bar(
         .map(|i| measure_island(i, &spec.style, measure))
         .collect::<Vec<_>>();
 
+    if spec.placement.edge.is_vertical() {
+        return layout_column(
+            length,
+            spec.placement.width,
+            &spec.style,
+            RegionLayout {
+                islands: &spec.layout.left,
+                metrics: &left_metrics,
+            },
+            RegionLayout {
+                islands: &spec.layout.center,
+                metrics: &center_metrics,
+            },
+            RegionLayout {
+                islands: &spec.layout.right,
+                metrics: &right_metrics,
+            },
+        );
+    }
     layout_regions(
-        bar_width,
+        length,
         &spec.style,
         RegionLayout {
             islands: &spec.layout.left,
@@ -300,6 +446,7 @@ fn measure_island(
 
     let mut max_h = 0.0_f64;
     let mut segment_widths = Vec::with_capacity(island.segments.len());
+    let mut segment_heights = Vec::with_capacity(island.segments.len());
 
     for seg in &island.segments {
         let (w, h) = match seg.display_mode {
@@ -312,6 +459,7 @@ fn measure_island(
         };
         max_h = max_h.max(h);
         segment_widths.push(w);
+        segment_heights.push(h);
     }
 
     if island.segments.is_empty() {
@@ -326,6 +474,7 @@ fn measure_island(
         width: inner_w + 2.0 * pad_x,
         height: max_h + 2.0 * style.island_padding_y,
         segment_widths,
+        segment_heights,
     }
 }
 

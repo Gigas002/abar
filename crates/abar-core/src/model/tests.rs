@@ -52,3 +52,23 @@ fn a_spec_holds_what_it_was_given() {
     assert_eq!(spec.style.font_size, 14.0);
     assert!(spec.layout.left.is_empty());
 }
+
+#[test]
+fn a_bar_is_at_the_top_unless_placed() {
+    let spec = BarSpec::new(
+        BarColors::default(),
+        BarStyle::default(),
+        BarLayout::default(),
+    );
+    assert_eq!(spec.placement.edge, BarEdge::Top);
+    assert_eq!(spec.placement.layer, BarLayer::Top);
+    assert!(!spec.placement.edge.is_vertical());
+    let placed = spec.with_placement(BarPlacement {
+        edge: BarEdge::Left,
+        layer: BarLayer::Overlay,
+        width: Some(40.0),
+    });
+    assert!(placed.placement.edge.is_vertical());
+    assert!(BarEdge::Right.is_vertical());
+    assert!(!BarEdge::Bottom.is_vertical());
+}

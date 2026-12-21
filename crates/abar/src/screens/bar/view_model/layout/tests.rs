@@ -28,16 +28,19 @@ fn center_row_is_horizontally_centered() {
         width: 40.0,
         height: 20.0,
         segment_widths: vec![40.0],
+        segment_heights: vec![12.0],
     }];
     let center = [IslandMetrics {
         width: 60.0,
         height: 20.0,
         segment_widths: vec![60.0],
+        segment_heights: vec![12.0],
     }];
     let right = [IslandMetrics {
         width: 40.0,
         height: 20.0,
         segment_widths: vec![40.0],
+        segment_heights: vec![12.0],
     }];
 
     let bar = layout_regions(
@@ -104,4 +107,80 @@ fn icon_text_segment_makes_room_for_icon_and_label() {
         text_only.segment_widths[0] + style.font_size + icon_text_gap(&style)
     );
     assert_eq!(with_icon.height, text_only.height);
+}
+
+fn side_bar(width: Option<f64>) -> BarSpec {
+    let island = |labels: &[&str]| Island {
+        segments: labels.iter().map(|l| Segment::new(*l, *l)).collect(),
+    };
+    let layout = abar_core::BarLayout {
+        left: vec![island(&["ab", "abcdef"])],
+        center: vec![island(&["c"])],
+        right: vec![island(&["r"]), island(&["rr"])],
+    };
+    abar_core::BarSpec::new(
+        abar_core::BarColors::default(),
+        BarStyle {
+            bar_padding_x: 4.0,
+            bar_padding_y: 6.0,
+            island_padding_x: 5.0,
+            island_padding_y: 2.0,
+            island_gap: 10.0,
+            segment_gap: 3.0,
+            ..BarStyle::default()
+        },
+        layout,
+    )
+    .with_placement(abar_core::BarPlacement {
+        edge: abar_core::BarEdge::Left,
+        layer: abar_core::BarLayer::Top,
+        width,
+    })
+}
+
+#[test]
+fn a_side_bar_stacks_its_regions_islands_and_segments() {
+    let bar = compute_bar(&side_bar(None), 600, &fixed_measure);
+    assert!(bar.vertical);
+    assert_eq!(bar.height, 600, "the compositor's length");
+    // The widest stacked segment ("abcdef", 48) and its island's and the bar's padding.
+    assert_eq!(bar.width, 48 + 2 * 5 + 2 * 4);
+    let [top, center, bottom_a, bottom_b] = &bar.islands[..] else {
+        panic!("{:?}", bar.islands);
+    };
+    // Every island spans the bar less its padding.
+    for island in [top, center, bottom_a, bottom_b] {
+        assert_eq!((island.x, island.width), (4.0, 58.0));
+    }
+    // The top island: two segments of 16, a gap of 3, padding of 2 each side.
+    assert_eq!((top.y, top.height), (6.0, 16.0 + 3.0 + 16.0 + 4.0));
+    let [first, second] = &top.segments[..] else {
+        panic!();
+    };
+    assert_eq!((first.y, second.y), (8.0, 8.0 + 16.0 + 3.0));
+    // Segments are centred across the island.
+    assert_eq!(first.x, 4.0 + (58.0 - 16.0) / 2.0);
+    assert_eq!(second.x, 4.0 + (58.0 - 48.0) / 2.0);
+    // The center island is centred down the bar; the bottom ones end at its padding.
+    assert_eq!(center.y, (600.0 - 20.0) / 2.0);
+    assert_eq!(bottom_b.y + bottom_b.height, 600.0 - 6.0);
+    assert_eq!(bottom_a.y + bottom_a.height + 10.0, bottom_b.y);
+}
+
+#[test]
+fn a_side_bar_s_width_can_be_set_and_cuts_what_is_wider() {
+    let bar = compute_bar(&side_bar(Some(30.0)), 600, &fixed_measure);
+    assert_eq!(bar.width, 30);
+    let wide = &bar.islands[0].segments[1];
+    assert_eq!(wide.width, 22.0, "no wider than its island");
+    assert_eq!(wide.x, 4.0);
+}
+
+#[test]
+fn a_side_bar_hits_the_segment_level_with_the_pointer() {
+    let bar = compute_bar(&side_bar(None), 600, &fixed_measure);
+    let second = &bar.islands[0].segments[1];
+    // In the island's padding beside the segment, but in its rows.
+    let hit = super::super::hit_test(&bar, 5.0, second.y + 1.0).expect("a segment");
+    assert_eq!(hit.module_id, "abcdef");
 }

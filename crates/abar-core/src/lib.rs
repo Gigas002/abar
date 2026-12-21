@@ -21,8 +21,8 @@ pub mod tasks;
 pub use error::AbarError;
 pub use input::PointerAction;
 pub use model::{
-    BarColors, BarLayout, BarSpec, BarStyle, DisplayMode, Island, Segment, SegmentEvents,
-    SubmenuItemConfig,
+    BarColors, BarEdge, BarLayer, BarLayout, BarPlacement, BarSpec, BarStyle, DisplayMode, Island,
+    Segment, SegmentEvents, SubmenuItemConfig,
 };
 #[cfg(feature = "workspaces")]
 pub use modules::workspaces::{
