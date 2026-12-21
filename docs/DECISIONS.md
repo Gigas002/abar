@@ -249,3 +249,35 @@ moved from `docs/CRATES.md` to `crates/README.md`, where the template keeps them
 rules are what that README says, so one file holds them. **Alternatives**: keep
 `docs/CRATES.md` and add a short `crates/README.md` pointing to it (two files to keep in
 step).
+
+## 2026-12-22 The Wayland connection on smithay-client-toolkit
+
+**Decision** (the user, through the QA selector): `abar-wayland` is built on
+`smithay-client-toolkit` 0.21 (default features off: no calloop, no xkbcommon) where it
+has a module (registry, compositor, outputs, seat and pointer, layer shell, xdg popups,
+shared memory, cursor shape), and dispatches the rest raw: `wp_fractional_scale_v1`,
+`wp_viewporter` (sctk has neither) and `wl_keyboard` (sctk's needs xkbcommon; abar reads
+only Esc). Globals are bound at sctk's highest versions: `wl_compositor` 6 (was 5),
+`xdg_wm_base` 6 (was 3), `wl_seat` 10 (was 8); `zwlr_layer_shell_v1` 4 and `wl_output`
+4 as before. `xdg_wm_base` is bound directly, not through sctk's `XdgShell`, whose bind
+also needs a window handler.
+
+What changes with it:
+- **Buffers**: one shared-memory pool (memfd) for every surface, its slots reused once the
+  compositor releases them, and a released buffer of the same size refilled instead of a
+  new one. Before, each paint made a file in `/dev/shm`, a pool and a buffer.
+- **Integer scale** follows the surface (`wl_surface.preferred_buffer_scale`, or the
+  outputs it is on, as sctk tracks it), not its output's `wl_output.scale`.
+- **Cursor**: on enter, the pointer is set to the default arrow through
+  `wp_cursor_shape_v1` when the compositor has it; before, the bar set none and showed
+  whatever cursor the pointer came with.
+- **Startup**: the compositor, the layer shell and `wl_shm` are required at connect (an
+  error names the missing one); before, a missing layer shell left abar running with no
+  bar. Every global is bound before the first configure, so a configure can no longer
+  wait for `wl_shm` (`Event::Configure` lost its `late` field).
+
+**Why**: the user's choice: less protocol code to keep (sctk does the binding, the
+configure acks and the pointer frames), at sctk's protocol versions. **Alternatives**:
+keeping the raw `wayland-client` code. **Cost**: a dependency with its own release pace;
+`abar-wayland` no longer depends on `tempfile` or `wayland-protocols-wlr`.
+
