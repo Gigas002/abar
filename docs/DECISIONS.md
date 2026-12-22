@@ -249,3 +249,71 @@ moved from `docs/CRATES.md` to `crates/README.md`, where the template keeps them
 rules are what that README says, so one file holds them. **Alternatives**: keep
 `docs/CRATES.md` and add a short `crates/README.md` pointing to it (two files to keep in
 step).
+
+## 2026-12-22 The Wayland connection on smithay-client-toolkit
+
+**Decision** (the user, through the QA selector): `abar-wayland` is built on
+`smithay-client-toolkit` 0.21 (default features off: no calloop, no xkbcommon) where it
+has a module (registry, compositor, outputs, seat and pointer, layer shell, xdg popups,
+shared memory, cursor shape), and dispatches the rest raw: `wp_fractional_scale_v1`,
+`wp_viewporter` (sctk has neither) and `wl_keyboard` (sctk's needs xkbcommon; abar reads
+only Esc). Globals are bound at sctk's highest versions: `wl_compositor` 6 (was 5),
+`xdg_wm_base` 6 (was 3), `wl_seat` 10 (was 8); `zwlr_layer_shell_v1` 4 and `wl_output`
+4 as before. `xdg_wm_base` is bound directly, not through sctk's `XdgShell`, whose bind
+also needs a window handler.
+
+What changes with it:
+- **Buffers**: one shared-memory pool (memfd) for every surface, its slots reused once the
+  compositor releases them, and a released buffer of the same size refilled instead of a
+  new one. Before, each paint made a file in `/dev/shm`, a pool and a buffer.
+- **Integer scale** follows the surface (`wl_surface.preferred_buffer_scale`, or the
+  outputs it is on, as sctk tracks it), not its output's `wl_output.scale`.
+- **Cursor**: on enter, the pointer is set to the default arrow through
+  `wp_cursor_shape_v1` when the compositor has it; before, the bar set none and showed
+  whatever cursor the pointer came with.
+- **Startup**: the compositor, the layer shell and `wl_shm` are required at connect (an
+  error names the missing one); before, a missing layer shell left abar running with no
+  bar. Every global is bound before the first configure, so a configure can no longer
+  wait for `wl_shm` (`Event::Configure` lost its `late` field).
+
+**Why**: the user's choice: less protocol code to keep (sctk does the binding, the
+configure acks and the pointer frames), at sctk's protocol versions. **Alternatives**:
+keeping the raw `wayland-client` code. **Cost**: a dependency with its own release pace;
+`abar-wayland` no longer depends on `tempfile` or `wayland-protocols-wlr`.
+
+## 2026-12-22 Bars at any edge and in any layer
+
+**Decision** (the user, through the QA selector): `[base]` gains `position` (`top`,
+`bottom`, `left`, `right`; default `top`), `layer` (`background`, `bottom`, `top`,
+`overlay`; default `top`) and `width` (a side bar's, in logical pixels). Defaults keep
+the bar as it was. A left or right bar lays out vertically: the layout's left, center and
+right regions become its top, middle and bottom, islands are stacked and span the bar,
+and an island's segments are stacked and centred across it. `width` absent is the
+widest island's need; a label wider than the bar is cut. Popups open away from the
+bar's edge (beside a side bar, above a bottom one), slid along it and flipped by the
+compositor when they would leave the output.
+
+How (internal): `abar-wayland` has its own `Placement` (it depends on no workspace
+crate); the frontend maps the model's `BarPlacement` to it at connect. A configure now
+carries the height too, and the frontend takes the bar's length from the width or the
+height by its edge. Popup anchors are the segment's rectangle; the shell stretches it
+across the bar's thickness. **Why**: the user asked for layers and the four positions.
+**Alternatives**: rotating the horizontal layout (unreadable text), or a side bar that
+lays its segments out side by side (too wide). **Cost**: a second layout pass to keep.
+
+
+## 2026-12-22 A side bar keeps its first width
+
+**Decision** (the user, after seeing the side bars in a headless sway): a left or right
+bar without `width` takes its widest island's width at its first layout and keeps it, and
+a label wider than its island ends in "…" (markup labels, which a cut could split, are
+clipped to their slot). Refines the entry above, where `width` absent followed the widest
+island on every repaint and a wider label was drawn past its island. **Why**: following
+the widest island resized the bar, and made the compositor re-tile every window, each
+time the focused window's title changed (244 to 602 pixels for one long title). **How**
+(internal): `BarScreen` keeps each bar's first vertical width and the frontend passes it
+to `compute_bar`; a segment down a side is no wider than its island less its padding; the
+painter cuts plain labels by a binary search on their characters. **Alternatives**:
+growing only (a single long title widens the bar for good), or a default width (wrong for
+every font size). **Cost**: a bar's width depends on what it shows when it first draws;
+`width` fixes it.

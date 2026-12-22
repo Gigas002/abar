@@ -220,12 +220,7 @@ impl Loop<'_, '_> {
                 let requests = self.screen.pointer_action(action, self.ports.clock);
                 self.carry_out(requests);
             }
-            Request::OpenTooltip {
-                bar,
-                lines,
-                anchor_x,
-                anchor_right,
-            } => {
+            Request::OpenTooltip { bar, lines, anchor } => {
                 let style = &self.screen.spec().style;
                 let Some((width, height, line_height)) = self.painter.measure_rows(&lines, style)
                 else {
@@ -233,8 +228,7 @@ impl Loop<'_, '_> {
                 };
                 let spec = PopupSpec {
                     kind: PopupKind::Tooltip,
-                    anchor_x,
-                    anchor_right,
+                    anchor,
                     width,
                     height,
                 };
@@ -249,12 +243,7 @@ impl Loop<'_, '_> {
                     width,
                 });
             }
-            Request::OpenMenu {
-                bar,
-                items,
-                anchor_x,
-                anchor_right,
-            } => {
+            Request::OpenMenu { bar, items, anchor } => {
                 let rows: Vec<String> = items.iter().map(|i| i.content.clone()).collect();
                 let style = &self.screen.spec().style;
                 let Some((width, height, item_height)) = self.painter.measure_rows(&rows, style)
@@ -263,8 +252,7 @@ impl Loop<'_, '_> {
                 };
                 let spec = PopupSpec {
                     kind: PopupKind::Menu,
-                    anchor_x,
-                    anchor_right,
+                    anchor,
                     width,
                     height,
                 };
@@ -312,17 +300,19 @@ impl Loop<'_, '_> {
         if !self.ports.shell.bars().contains(&bar) {
             return Ok(());
         }
-        let Some(width) = self.screen.width(bar) else {
+        let Some(length) = self.screen.length(bar) else {
             return Ok(());
         };
         let spec = self.screen.spec();
-        let computed = self.painter.layout(spec, width)?;
+        let computed = self
+            .painter
+            .layout(spec, length, self.screen.side_width(bar))?;
         let highlight = self.screen.highlight(bar);
         let scale = self.ports.shell.scale(bar);
         let frame =
             self.painter
                 .paint_bar(spec, &computed, highlight.hovered, highlight.pressed, scale)?;
-        let height = computed.height.max(1);
+        let (width, height) = (computed.width.max(1), computed.height.max(1));
         self.screen.laid_out(bar, computed);
         let (buffer_width, buffer_height) = (frame.width, frame.height);
         self.ports

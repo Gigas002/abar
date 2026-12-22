@@ -210,3 +210,55 @@ fn a_bar_too_wide_to_paint_is_an_error() {
     .unwrap_err();
     assert!(err.to_string().contains("too large"), "{err}");
 }
+
+#[test]
+fn a_label_wider_than_its_slot_ends_in_an_ellipsis_that_fits() {
+    let font = FontContext::new("sans-serif", 14.0).unwrap();
+    let label = "a window title far too long for a side bar";
+    let cut = ellipsized(&font, label, 80.0);
+    assert!(cut.ends_with('…'), "{cut:?}");
+    assert!(label.starts_with(cut.trim_end_matches('…')), "{cut:?}");
+    assert!(f64::from(font.layout(&cut, false).width()) <= 80.0);
+    assert!(cut.chars().count() > 2, "keeps what fits: {cut:?}");
+    assert_eq!(ellipsized(&font, label, 1.0), "…", "nothing fits");
+}
+
+#[test]
+fn a_cut_label_draws_nothing_outside_its_segment() {
+    let font = FontContext::new("sans-serif", 14.0).unwrap();
+    let mut icons = IconCache::with_dirs(vec![], "hicolor");
+    let pill = Pill {
+        x: 100.0,
+        y: 4.0,
+        width: 60.0,
+        height: 28.0,
+        segments: vec![PillSegment {
+            label: "a window title far too long for a side bar".into(),
+            ..segment(110.0, 40.0)
+        }],
+    };
+    let frame = paint_bar(
+        &look(),
+        &palette(),
+        300,
+        36,
+        &[pill],
+        None,
+        None,
+        &font,
+        &mut icons,
+        1.0,
+    )
+    .unwrap();
+    for y in 0..36 {
+        for x in (0..100).chain(160..300) {
+            assert_eq!(
+                px(&frame, x, y),
+                [0, 0, 0, 0],
+                "outside the pill at {x},{y}"
+            );
+        }
+    }
+    let inked = (110..150).any(|x| (8..28).any(|y| px(&frame, x, y) != BG));
+    assert!(inked, "the cut label is drawn");
+}

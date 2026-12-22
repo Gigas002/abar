@@ -196,6 +196,55 @@ impl Default for BarStyle {
     }
 }
 
+/// The screen edge a bar runs along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BarEdge {
+    /// Across the top.
+    #[default]
+    Top,
+    /// Across the bottom.
+    Bottom,
+    /// Down the left side.
+    Left,
+    /// Down the right side.
+    Right,
+}
+
+impl BarEdge {
+    /// Whether the bar runs down a side: its regions, islands and segments are stacked
+    /// top to bottom.
+    pub fn is_vertical(self) -> bool {
+        matches!(self, Self::Left | Self::Right)
+    }
+}
+
+/// The layer-shell layer a bar is drawn in, from the bottom up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BarLayer {
+    /// Under everything, with the wallpaper.
+    Background,
+    /// Under windows.
+    Bottom,
+    /// Over windows, under fullscreen ones.
+    #[default]
+    Top,
+    /// Over everything, fullscreen windows included.
+    Overlay,
+}
+
+/// Where the bar sits.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct BarPlacement {
+    /// The edge.
+    pub edge: BarEdge,
+    /// The layer.
+    pub layer: BarLayer,
+    /// A left or right bar's width, logical; `None` for its widest island and the bar's
+    /// padding at its first layout, kept after. A top or bottom bar's height always
+    /// follows its islands.
+    pub width: Option<f64>,
+}
+
 /// Fully resolved bar description for one paint pass.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BarSpec {
@@ -205,16 +254,26 @@ pub struct BarSpec {
     pub style: BarStyle,
     /// What is shown where.
     pub layout: BarLayout,
+    /// Where the bar sits.
+    pub placement: BarPlacement,
 }
 
 impl BarSpec {
-    /// A bar of `layout`, drawn in `colors` and `style`.
+    /// A bar of `layout` at the top, drawn in `colors` and `style`.
     pub fn new(colors: BarColors, style: BarStyle, layout: BarLayout) -> Self {
         Self {
             colors,
             style,
             layout,
+            placement: BarPlacement::default(),
         }
+    }
+
+    /// The same bar, placed as `placement` says.
+    #[must_use]
+    pub fn with_placement(mut self, placement: BarPlacement) -> Self {
+        self.placement = placement;
+        self
     }
 }
 

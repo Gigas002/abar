@@ -39,7 +39,7 @@ flowchart TD
 | Crate | Depends on | Tests also use | Restricted dependencies |
 | ----- | ---------- | -------------- | ----------------------- |
 | `abar-core` |  |  | `serde_json` |
-| `abar-wayland` |  |  | `wayland-client`, `wayland-protocols`, `wayland-protocols-wlr` |
+| `abar-wayland` |  |  | `smithay-client-toolkit`, `wayland-client`, `wayland-protocols` |
 | `abar-gui-ui` |  |  | `parley`, `resvg`, `vello_cpu` |
 | `abar` | `abar-gui-ui`, `abar-wayland`, `abar-core` | `wayland-client`, `wayland-protocols-wlr` | `clap`, `toml`, `tracing-subscriber` |
 <!-- crates:end -->
@@ -52,7 +52,7 @@ flowchart TD
   crates that list it; every other library is free to use by the rules of ARCHITECTURE.md
   §10. The restricted libraries:
   <!-- restricted:begin -->
-  `clap`, `crossterm`, `dirs`, `parley`, `ratatui`, `resvg`, `serde_json`, `toml`, `tracing-subscriber`, `vello_cpu`, `wayland-client`, `wayland-protocols`, `wayland-protocols-wlr`
+  `clap`, `crossterm`, `dirs`, `parley`, `ratatui`, `resvg`, `serde_json`, `smithay-client-toolkit`, `toml`, `tracing-subscriber`, `vello_cpu`, `wayland-client`, `wayland-protocols`, `wayland-protocols-wlr`
   <!-- restricted:end -->
 - A table lists what is **allowed**, not what is used: an edge can be added here before
   its first use.

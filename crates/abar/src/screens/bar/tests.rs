@@ -6,7 +6,7 @@ use abar_core::modules::{ModuleUpdate, Pending};
 use abar_gui_ui::IconCache;
 use abar_wayland::{BarId, Button, Event, PopupId, Target};
 
-use super::view_model::compute_bar;
+use super::view_model::{ComputedBar, compute_bar};
 use super::{BarScreen, Highlight, Menu, Request, TOOLTIP_DELAY, Tooltip};
 use crate::testing::{FakeClock, pending, spec};
 
@@ -59,7 +59,7 @@ fn screen() -> BarScreen {
         Event::Configure {
             bar: BAR,
             width: 800,
-            late: false,
+            height: 0,
         },
         Instant::now(),
     );
@@ -76,13 +76,13 @@ fn screen() -> BarScreen {
 }
 
 fn lay_out(screen: &mut BarScreen) {
-    let computed = compute_bar(screen.spec(), 800, &measure);
+    let computed = compute_bar(screen.spec(), 800, None, &measure);
     screen.laid_out(BAR, computed);
 }
 
 /// The middle of segment `idx`.
 fn at(screen: &BarScreen, idx: usize) -> (f64, f64) {
-    let computed = compute_bar(screen.spec(), 800, &measure);
+    let computed = compute_bar(screen.spec(), 800, None, &measure);
     let seg = &computed.islands[0].segments[idx];
     (seg.x + seg.width / 2.0, seg.y + seg.height / 2.0)
 }
@@ -105,33 +105,6 @@ fn hover_paint() -> Request {
         failure: "hover repaint failed",
         fatal: false,
     }
-}
-
-#[test]
-fn a_late_configure_says_so_when_it_fails() {
-    let mut screen = BarScreen::new(
-        spec(BarLayout::default()),
-        #[cfg(feature = "tray")]
-        None,
-    );
-    let late = screen.handle(
-        Event::Configure {
-            bar: BAR,
-            width: 300,
-            late: true,
-        },
-        Instant::now(),
-    );
-    assert_eq!(
-        late,
-        [Request::Paint {
-            bar: BAR,
-            failure: "failed to apply pending layer configure",
-            fatal: true
-        }]
-    );
-    assert_eq!(screen.width(BAR), Some(300));
-    assert!(!screen.painted(BAR));
 }
 
 #[test]
@@ -174,19 +147,13 @@ fn hovering_a_segment_repaints_it_and_its_tooltip_follows_after_the_delay() {
     let early = now + TOOLTIP_DELAY - Duration::from_millis(1);
     assert!(screen.due_tooltip(early).is_empty());
     let shown = screen.due_tooltip(now + TOOLTIP_DELAY);
-    let Request::OpenTooltip {
-        bar,
-        lines,
-        anchor_x,
-        anchor_right,
-    } = &shown[0]
-    else {
+    let Request::OpenTooltip { bar, lines, anchor } = &shown[0] else {
         panic!("{shown:?}");
     };
     let (x, _) = at(&screen, 1);
     assert_eq!(*bar, BAR);
     assert_eq!(lines, &["first", "second"]);
-    assert!(*anchor_x < x && x < *anchor_right);
+    assert!(anchor.x < x && x < anchor.x + anchor.width);
     assert_eq!(screen.tooltip_timeout(now), None, "shown once");
 
     screen.tooltip_opened(Tooltip {
@@ -524,7 +491,7 @@ fn a_bar_that_goes_away_takes_the_pointer_and_the_tooltip_with_it() {
         width: 10,
     });
     assert_eq!(screen.bar_gone(BAR), [Request::ClosePopup(PopupId(5))]);
-    assert_eq!(screen.width(BAR), None);
+    assert_eq!(screen.length(BAR), None);
     assert_eq!(screen.highlight(BAR), Highlight::default());
     let mut clock = FakeClock::default();
     assert!(
@@ -552,4 +519,65 @@ fn module_updates_change_the_bar_only_when_they_differ() {
         "an icon not found is not shown"
     );
     lay_out(&mut screen);
+}
+
+#[test]
+fn a_side_bar_is_as_long_as_the_compositor_makes_it_tall() {
+    let placed = spec(BarLayout::default()).with_placement(abar_core::BarPlacement {
+        edge: abar_core::BarEdge::Right,
+        ..Default::default()
+    });
+    let mut screen = BarScreen::new(
+        placed,
+        #[cfg(feature = "tray")]
+        None,
+    );
+    screen.handle(
+        Event::Configure {
+            bar: BAR,
+            width: 0,
+            height: 700,
+        },
+        Instant::now(),
+    );
+    assert_eq!(screen.length(BAR), Some(700));
+}
+
+#[test]
+fn a_side_bar_keeps_its_first_width_as_its_labels_change() {
+    let placed = spec(BarLayout::default()).with_placement(abar_core::BarPlacement {
+        edge: abar_core::BarEdge::Left,
+        ..Default::default()
+    });
+    let mut screen = BarScreen::new(
+        placed,
+        #[cfg(feature = "tray")]
+        None,
+    );
+    screen.handle(
+        Event::Configure {
+            bar: BAR,
+            width: 0,
+            height: 700,
+        },
+        Instant::now(),
+    );
+    assert_eq!(screen.side_width(BAR), None, "not laid out yet");
+    let laid = |width| ComputedBar {
+        width,
+        height: 700,
+        islands: Vec::new(),
+        vertical: true,
+    };
+    screen.laid_out(BAR, laid(120));
+    assert_eq!(screen.side_width(BAR), Some(120.0));
+    screen.laid_out(BAR, laid(400));
+    assert_eq!(screen.side_width(BAR), Some(120.0), "the first width stays");
+}
+
+#[test]
+fn a_top_bar_keeps_no_side_width() {
+    let mut screen = screen();
+    lay_out(&mut screen);
+    assert_eq!(screen.side_width(BAR), None);
 }

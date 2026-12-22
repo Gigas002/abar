@@ -8,6 +8,7 @@ fn sample_bar() -> ComputedBar {
     ComputedBar {
         width: 400,
         height: 32,
+        vertical: false,
         islands: vec![
             PlacedIsland {
                 x: 8.0,
@@ -100,6 +101,7 @@ fn one_segment(events: SegmentEvents) -> ComputedBar {
     ComputedBar {
         width: 100,
         height: 20,
+        vertical: false,
         islands: vec![PlacedIsland {
             x: 0.0,
             y: 0.0,

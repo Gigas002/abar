@@ -42,7 +42,7 @@ fn start(spec: BarSpec, modules: ModuleConfigs) -> Result<(), RunError> {
     wakeup_rx.set_nonblocking(true).map_err(io_err)?;
     let mailbox = Arc::new(Mailbox::new(wakeup_tx).map_err(io_err)?);
 
-    let shell = abar_wayland::Shell::connect()?;
+    let shell = abar_wayland::Shell::connect(placement(spec.placement))?;
 
     let icon_mode = if spec.style.icon_prefer_theme {
         IconLookupMode::PreferTheme
@@ -80,4 +80,25 @@ fn start(spec: BarSpec, modules: ModuleConfigs) -> Result<(), RunError> {
     );
     drop(tasks);
     result
+}
+
+/// Where the shell puts the bars: the model's placement, in its terms.
+fn placement(placement: abar_core::BarPlacement) -> abar_wayland::Placement {
+    use abar_core::{BarEdge, BarLayer};
+    use abar_wayland::{Edge, Layer};
+
+    abar_wayland::Placement {
+        edge: match placement.edge {
+            BarEdge::Top => Edge::Top,
+            BarEdge::Bottom => Edge::Bottom,
+            BarEdge::Left => Edge::Left,
+            BarEdge::Right => Edge::Right,
+        },
+        layer: match placement.layer {
+            BarLayer::Background => Layer::Background,
+            BarLayer::Bottom => Layer::Bottom,
+            BarLayer::Top => Layer::Top,
+            BarLayer::Overlay => Layer::Overlay,
+        },
+    }
 }

@@ -10,9 +10,16 @@ fn errors_say_what_failed() {
         ShellError::Protocol("poll: EBADF".into()).to_string(),
         "Wayland protocol error: poll: EBADF"
     );
-    let io = ShellError::Io {
-        path: "/dev/shm".into(),
-        source: std::io::Error::other("full"),
+    let missing = ShellError::Missing {
+        global: "zwlr_layer_shell_v1",
+        reason: "not present".into(),
     };
-    assert_eq!(io.to_string(), "failed to read /dev/shm: full");
+    assert_eq!(
+        missing.to_string(),
+        "the compositor lacks zwlr_layer_shell_v1: not present"
+    );
+    assert_eq!(
+        ShellError::Shm("out of memory".into()).to_string(),
+        "shared-memory buffer: out of memory"
+    );
 }

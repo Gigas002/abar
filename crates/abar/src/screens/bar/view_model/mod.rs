@@ -9,7 +9,7 @@ pub mod hit_test;
 pub mod layout;
 
 pub use hit_test::{command_at, hit_test, segment_coords_at};
-pub use layout::{ComputedBar, compute_bar};
+pub use layout::{ComputedBar, PlacedSegment, compute_bar};
 
 #[cfg(test)]
 mod tests;

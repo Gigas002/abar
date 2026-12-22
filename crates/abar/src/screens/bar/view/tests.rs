@@ -12,7 +12,7 @@ struct Painted {
 
 fn paint_bar(spec: &BarSpec, width: u32, icons: IconCache) -> Result<Painted, RenderError> {
     let mut painter = Painter::new(icons);
-    let computed = painter.layout(spec, width)?;
+    let computed = painter.layout(spec, width, None)?;
     let frame = painter.paint_bar(spec, &computed, None, None, 1.0)?;
     Ok(Painted { frame, computed })
 }
@@ -56,7 +56,7 @@ fn painted_island_has_background_pixel() {
         ..BarLayout::default()
     });
     let font = FontContext::new(&spec.style.font_name, spec.style.font_size).expect("sans-serif");
-    let computed = compute_bar(&spec, 400, &|t, _| font.measure(t));
+    let computed = compute_bar(&spec, 400, None, &|t, _| font.measure(t));
     let mut icons = IconCache::with_dirs(vec![], "hicolor");
     let frame =
         paint_computed(&spec, &computed, &font, &mut icons, None, None, 1.0).expect("paint");
@@ -164,14 +164,14 @@ fn popups_wait_for_the_font_the_bar_loads() {
     assert!(none.expect("no error").is_none());
     let err = painter.paint_bar(
         &spec,
-        &compute_bar(&spec, 100, &|_, _| (1.0, 1.0)),
+        &compute_bar(&spec, 100, None, &|_, _| (1.0, 1.0)),
         None,
         None,
         1.0,
     );
     assert_eq!(err.unwrap_err().to_string(), "render error: no font loaded");
 
-    painter.layout(&spec, 400).expect("font");
+    painter.layout(&spec, 400, None).expect("font");
     let (width, height, row_height) = painter.measure_rows(&rows, &spec.style).expect("measured");
     assert!(width > 0 && row_height > 0.0);
     assert_eq!(height, (row_height * 2.0).ceil() as u32);
