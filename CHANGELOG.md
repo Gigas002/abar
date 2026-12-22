@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.4.0] — 22.12.2026
+
 ### Added
 
 - `[base]` `position`: the bar at the `top` (default), `bottom`, `left` or
