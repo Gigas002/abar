@@ -1,5 +1,5 @@
 //! abar's Wayland connection, on smithay-client-toolkit: a layer-shell bar on every output
-//! (anchored at the top, reserving its height), drawn at the surface's scale (fractional
+//! (along the edge and in the layer of its [`Placement`], reserving its thickness), drawn at the surface's scale (fractional
 //! through `wp_fractional_scale_v1` and `wp_viewporter`, or integer), and popups under a bar: a
 //! tooltip, or a menu that grabs the pointer and takes the keyboard. Pointer, wheel and
 //! Esc come out as plain [`Event`]s. It knows nothing of modules, segments or the look:
@@ -16,18 +16,14 @@ use smithay_client_toolkit::shell::xdg::popup::Popup as XdgPopup;
 use tracing::warn;
 use wayland_client::globals::registry_queue_init;
 use wayland_client::{Connection, EventQueue};
-use wayland_protocols::xdg::shell::client::xdg_positioner::{
-    Anchor as PopupAnchor, ConstraintAdjustment, Gravity,
-};
 
 pub mod error;
+pub mod placement;
 pub mod scroll;
 mod state;
 
-#[cfg(test)]
-mod tests;
-
 pub use error::ShellError;
+pub use placement::{Edge, Layer, Placement, Rect};
 
 use state::{Popup, State, present, set_buffer_size};
 
@@ -76,12 +72,15 @@ pub enum Target {
 /// What happened since the last [`Shell::dispatch`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    /// The compositor sized bar `bar` (acknowledged): paint it `width` wide.
+    /// The compositor sized bar `bar` (acknowledged): paint it `width` × `height`. The
+    /// length along its edge is the compositor's; across it, 0 or what was shown last.
     Configure {
         /// The bar.
         bar: BarId,
         /// Its logical width.
         width: u32,
+        /// Its logical height.
+        height: u32,
     },
     /// The scale of `bar`'s output changed (it may not have a bar, or not be painted).
     Rescaled {
@@ -161,10 +160,9 @@ pub struct Image {
 pub struct PopupSpec {
     /// Tooltip or menu.
     pub kind: PopupKind,
-    /// The left edge of what it hangs under.
-    pub anchor_x: f64,
-    /// The right edge of what it hangs under.
-    pub anchor_right: f64,
+    /// What it hangs off: its span along the bar counts, and the popup opens away from
+    /// the bar's edge.
+    pub anchor: Rect,
     /// Its width.
     pub width: u32,
     /// Its height.
@@ -192,13 +190,13 @@ pub struct Shell {
 
 impl Shell {
     /// Connects to the compositor of `WAYLAND_DISPLAY` and binds its globals (the
-    /// compositor, the layer shell and `wl_shm` are required); bars appear as outputs are
-    /// announced.
-    pub fn connect() -> Result<Self, ShellError> {
+    /// compositor, the layer shell and `wl_shm` are required); bars appear, placed as
+    /// `placement` says, as outputs are announced.
+    pub fn connect(placement: Placement) -> Result<Self, ShellError> {
         let conn = Connection::connect_to_env()?;
         let (globals, queue) = registry_queue_init::<State>(&conn)
             .map_err(|e| ShellError::Protocol(format!("registry: {e}")))?;
-        let state = State::bind(&globals, &queue.handle())?;
+        let state = State::bind(&globals, &queue.handle(), placement)?;
         Ok(Self {
             queue,
             state,
@@ -299,7 +297,8 @@ impl Shell {
     }
 
     /// Shows `image` (drawn at [`scale`](Self::scale)) on `bar`, `width` × `height`
-    /// logical, reserving `height` at the top of the output.
+    /// logical, reserving its thickness (the height of a top or bottom bar, the width of a
+    /// side one) at its edge.
     pub fn show_bar(
         &mut self,
         bar: BarId,
@@ -312,9 +311,12 @@ impl Shell {
         let Some(b) = state.bars.iter_mut().find(|b| b.output_name == bar.0) else {
             return Ok(());
         };
-        b.shown_height = Some(height);
-        b.layer.set_exclusive_zone(height as i32);
-        b.layer.set_size(0, height);
+        let edge = state.placement.edge;
+        let thickness = placement::thickness(edge, (width, height));
+        b.shown = Some((width, height));
+        b.layer.set_exclusive_zone(thickness as i32);
+        let (w, h) = placement::surface_size(edge, thickness);
+        b.layer.set_size(w, h);
         let viewport = b.fractional.as_ref().map(|(_, v)| v);
         set_buffer_size(b.layer.wl_surface(), viewport, scale, width, height);
         present(&mut state.pool, &mut b.buffer, b.layer.wl_surface(), image)
@@ -344,7 +346,8 @@ impl Shell {
             return None;
         }
         let b = state.bar(bar)?;
-        let bar_height = b.shown_height.unwrap_or(1);
+        let edge = state.placement.edge;
+        let thickness = b.shown.map_or(1, |size| placement::thickness(edge, size));
         let surface = state.compositor.create_surface(&qh);
         // Drawn at its bar's scale; a viewport maps fractional scales back.
         let viewport = b
@@ -353,24 +356,16 @@ impl Shell {
             .and(state.viewporter.as_ref())
             .map(|v| v.get_viewport(&surface, &qh, ()));
 
-        // Below the anchor; the compositor slides it back on screen when it would
+        // Away from the bar's edge; the compositor slides it back on screen when it would
         // overflow the output.
         let positioner = XdgPositioner::new(xdg_shell).ok()?;
         positioner.set_size(spec.width as i32, spec.height as i32);
-        let (x, y, w, h) = anchor_rect(&spec, bar_height);
+        let (x, y, w, h) = placement::anchor_rect(edge, spec.anchor, thickness);
         positioner.set_anchor_rect(x, y, w, h);
-        match spec.kind {
-            PopupKind::Tooltip => {
-                positioner.set_anchor(PopupAnchor::Bottom);
-                positioner.set_gravity(Gravity::Bottom);
-            }
-            PopupKind::Menu => {
-                positioner.set_anchor(PopupAnchor::BottomLeft);
-                positioner.set_gravity(Gravity::BottomRight);
-            }
-        }
-        positioner
-            .set_constraint_adjustment(ConstraintAdjustment::SlideX | ConstraintAdjustment::FlipY);
+        let (anchor, gravity, adjustment) = placement::direction(edge, spec.kind);
+        positioner.set_anchor(anchor);
+        positioner.set_gravity(gravity);
+        positioner.set_constraint_adjustment(adjustment);
         let popup = match XdgPopup::from_surface(None, &positioner, &qh, surface, xdg_shell) {
             Ok(popup) => popup,
             Err(e) => {
@@ -444,15 +439,4 @@ impl Shell {
         }
         p.destroy();
     }
-}
-
-/// The rectangle a popup hangs under: its anchor's columns, whole pixels at least one
-/// wide, over the bar's full height.
-fn anchor_rect(spec: &PopupSpec, bar_height: u32) -> (i32, i32, i32, i32) {
-    (
-        spec.anchor_x.floor() as i32,
-        0,
-        ((spec.anchor_right - spec.anchor_x).ceil() as i32).max(1),
-        bar_height as i32,
-    )
 }

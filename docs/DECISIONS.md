@@ -281,3 +281,39 @@ configure acks and the pointer frames), at sctk's protocol versions. **Alternati
 keeping the raw `wayland-client` code. **Cost**: a dependency with its own release pace;
 `abar-wayland` no longer depends on `tempfile` or `wayland-protocols-wlr`.
 
+## 2026-12-22 Bars at any edge and in any layer
+
+**Decision** (the user, through the QA selector): `[base]` gains `position` (`top`,
+`bottom`, `left`, `right`; default `top`), `layer` (`background`, `bottom`, `top`,
+`overlay`; default `top`) and `width` (a side bar's, in logical pixels). Defaults keep
+the bar as it was. A left or right bar lays out vertically: the layout's left, center and
+right regions become its top, middle and bottom, islands are stacked and span the bar,
+and an island's segments are stacked and centred across it. `width` absent is the
+widest island's need; a label wider than the bar is cut. Popups open away from the
+bar's edge (beside a side bar, above a bottom one), slid along it and flipped by the
+compositor when they would leave the output.
+
+How (internal): `abar-wayland` has its own `Placement` (it depends on no workspace
+crate); the frontend maps the model's `BarPlacement` to it at connect. A configure now
+carries the height too, and the frontend takes the bar's length from the width or the
+height by its edge. Popup anchors are the segment's rectangle; the shell stretches it
+across the bar's thickness. **Why**: the user asked for layers and the four positions.
+**Alternatives**: rotating the horizontal layout (unreadable text), or a side bar that
+lays its segments out side by side (too wide). **Cost**: a second layout pass to keep.
+
+
+## 2026-12-22 A side bar keeps its first width
+
+**Decision** (the user, after seeing the side bars in a headless sway): a left or right
+bar without `width` takes its widest island's width at its first layout and keeps it, and
+a label wider than its island ends in "…" (markup labels, which a cut could split, are
+clipped to their slot). Refines the entry above, where `width` absent followed the widest
+island on every repaint and a wider label was drawn past its island. **Why**: following
+the widest island resized the bar, and made the compositor re-tile every window, each
+time the focused window's title changed (244 to 602 pixels for one long title). **How**
+(internal): `BarScreen` keeps each bar's first vertical width and the frontend passes it
+to `compute_bar`; a segment down a side is no wider than its island less its padding; the
+painter cuts plain labels by a binary search on their characters. **Alternatives**:
+growing only (a single long title widens the bar for good), or a default width (wrong for
+every font size). **Cost**: a bar's width depends on what it shows when it first draws;
+`width` fixes it.

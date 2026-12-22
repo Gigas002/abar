@@ -17,8 +17,7 @@ use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, Poin
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{
-    Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
-    LayerSurfaceConfigure,
+    KeyboardInteractivity, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
 };
 use smithay_client_toolkit::shell::xdg::popup::{Popup as XdgPopup, PopupConfigure, PopupHandler};
 use smithay_client_toolkit::shm::slot::{Buffer, SlotPool};
@@ -41,6 +40,7 @@ use wayland_protocols::wp::viewporter::client::{
 use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
 
 use crate::error::ShellError;
+use crate::placement::{self, Placement};
 use crate::scroll::ScrollAccumulator;
 use crate::{BarId, Button, Event, Image, PopupId, PopupKind, Target};
 
@@ -67,8 +67,8 @@ pub(crate) struct Bar {
     output: wl_output::WlOutput,
     pub(crate) layer: LayerSurface,
     pub(crate) buffer: Shown,
-    /// The logical height last shown; `None` until the first paint.
-    pub(crate) shown_height: Option<u32>,
+    /// The logical size last shown; `None` until the first paint.
+    pub(crate) shown: Option<(u32, u32)>,
     /// Fractional scaling: the compositor's preferred scale for the surface,
     /// and a viewport that maps the buffer back to the logical size.
     pub(crate) fractional: Option<(WpFractionalScaleV1, WpViewport)>,
@@ -148,6 +148,8 @@ impl ProvidesBoundGlobal<XdgWmBase, 6> for WmBase {
 
 /// Everything bound and created, and the events not yet handed out.
 pub(crate) struct State {
+    /// Where the bars go.
+    pub(crate) placement: Placement,
     registry: RegistryState,
     outputs: OutputState,
     seats: SeatState,
@@ -190,6 +192,7 @@ impl State {
     pub(crate) fn bind(
         globals: &wayland_client::globals::GlobalList,
         qh: &QueueHandle<Self>,
+        placement: Placement,
     ) -> Result<Self, ShellError> {
         let compositor = CompositorState::bind(globals, qh).map_err(missing("wl_compositor"))?;
         let layer_shell = LayerShell::bind(globals, qh).map_err(missing("zwlr_layer_shell_v1"))?;
@@ -199,6 +202,7 @@ impl State {
         let seats = SeatState::new(globals, qh);
         let seat = seats.seats().next();
         Ok(Self {
+            placement,
             registry: RegistryState::new(globals),
             outputs: OutputState::new(globals, qh),
             seats,
@@ -233,9 +237,14 @@ impl State {
         if self.bars.iter().any(|b| b.output_name == name) {
             return;
         }
-        // Reuse a previously-painted height as the initial exclusive zone so a
-        // newly hotplugged monitor doesn't briefly show a 1px-tall bar.
-        let initial_height = self.bars.iter().find_map(|b| b.shown_height).unwrap_or(1);
+        // Reuse a previously-painted thickness as the initial exclusive zone so a
+        // newly hotplugged monitor doesn't briefly show a 1px-thin bar.
+        let edge = self.placement.edge;
+        let thickness = self
+            .bars
+            .iter()
+            .find_map(|b| b.shown)
+            .map_or(1, |size| placement::thickness(edge, size));
 
         let surface = self.compositor.create_surface(qh);
         let fractional = fractional_objects(
@@ -248,14 +257,15 @@ impl State {
         let layer = self.layer_shell.create_layer_surface(
             qh,
             surface,
-            Layer::Top,
+            placement::shell_layer(self.placement.layer),
             Some("abar"),
             Some(&output),
         );
-        layer.set_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
-        layer.set_exclusive_zone(initial_height as i32);
+        layer.set_anchor(placement::anchors(edge));
+        layer.set_exclusive_zone(thickness as i32);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
-        layer.set_size(0, initial_height);
+        let (width, height) = placement::surface_size(edge, thickness);
+        layer.set_size(width, height);
         layer.commit();
 
         self.bars.push(Bar {
@@ -263,7 +273,7 @@ impl State {
             output,
             layer,
             buffer: None,
-            shown_height: None,
+            shown: None,
             fractional,
             preferred_scale: None,
             integer_scale: scale.max(1),
@@ -485,9 +495,11 @@ impl LayerShellHandler for State {
     ) {
         // sctk has acknowledged it.
         if let Some(bar) = self.bars.iter().find(|b| &b.layer == layer) {
+            let (width, height) = configure.new_size;
             self.events.push(Event::Configure {
                 bar: BarId(bar.output_name),
-                width: configure.new_size.0.max(1),
+                width,
+                height,
             });
         }
     }

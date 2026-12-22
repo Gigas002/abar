@@ -17,6 +17,7 @@ fn configure() -> Event {
     Event::Configure {
         bar: BAR,
         width: 400,
+        height: 0,
     }
 }
 
@@ -197,7 +198,7 @@ fn the_tooltip_shows_after_the_delay_and_is_painted_when_configured() {
         (bar, spec.kind, popup),
         (BAR, PopupKind::Tooltip, PopupId(0))
     );
-    assert!(spec.anchor_x < 30.0 && 30.0 < spec.anchor_right);
+    assert!(spec.anchor.x < 30.0 && 30.0 < spec.anchor.x + spec.anchor.width);
     let [(shown, width, height)] = ran.shell.popups_shown[..] else {
         panic!("{:?}", ran.shell.popups_shown);
     };

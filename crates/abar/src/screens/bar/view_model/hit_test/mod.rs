@@ -8,6 +8,16 @@ fn point_in_rect(x: f64, y: f64, rx: f64, ry: f64, rw: f64, rh: f64) -> bool {
     x >= rx && x < rx + rw && y >= ry && y < ry + rh
 }
 
+/// Whether `(x, y)`, inside an island but off its segments, is level with `segment` along
+/// the bar: in its columns on a top or bottom bar, its rows on a side bar.
+fn in_span(computed: &ComputedBar, segment: &PlacedSegment, x: f64, y: f64) -> bool {
+    if computed.vertical {
+        y >= segment.y && y < segment.y + segment.height
+    } else {
+        x >= segment.x && x < segment.x + segment.width
+    }
+}
+
 /// Return `(island_index, segment_index)` of the segment under `(x, y)`, if any.
 pub fn segment_coords_at(computed: &ComputedBar, x: f64, y: f64) -> Option<(usize, usize)> {
     for (island_idx, island) in computed.islands.iter().enumerate() {
@@ -22,7 +32,7 @@ pub fn segment_coords_at(computed: &ComputedBar, x: f64, y: f64) -> Option<(usiz
         if let Some(seg_idx) = island
             .segments
             .iter()
-            .position(|s| x >= s.x && x < s.x + s.width)
+            .position(|s| in_span(computed, s, x, y))
         {
             return Some((island_idx, seg_idx));
         }
@@ -43,11 +53,7 @@ pub fn hit_test(computed: &ComputedBar, x: f64, y: f64) -> Option<&PlacedSegment
             }
         }
 
-        if let Some(segment) = island
-            .segments
-            .iter()
-            .find(|s| x >= s.x && x < s.x + s.width)
-        {
+        if let Some(segment) = island.segments.iter().find(|s| in_span(computed, s, x, y)) {
             return Some(segment);
         }
     }

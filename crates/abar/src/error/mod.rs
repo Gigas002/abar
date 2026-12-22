@@ -20,6 +20,15 @@ pub enum Error {
     #[error("font_size must be a positive number of pixels, not {0}")]
     FontSize(f64),
 
+    #[error("position must be top, bottom, left or right, not {0:?}")]
+    Position(String),
+
+    #[error("layer must be background, bottom, top or overlay, not {0:?}")]
+    Layer(String),
+
+    #[error("width must be a positive number of pixels, up to 4096, not {0}")]
+    BarWidth(f64),
+
     #[error(transparent)]
     InvalidHexRgba(#[from] abar_gui_ui::tokens::color::ParseHexRgbaError),
 }

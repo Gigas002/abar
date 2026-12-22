@@ -9,13 +9,23 @@ use abar_core::PointerAction;
 use abar_core::model::{BarSpec, SubmenuItemConfig};
 use abar_core::modules::{ModuleUpdate, Pending, apply_update};
 use abar_gui_ui::IconCache;
-use abar_wayland::{BarId, Button, Event, PopupId, Target};
+use abar_wayland::{BarId, Button, Event, PopupId, Rect, Target};
 use tracing::debug;
 
-use self::view_model::ComputedBar;
+use self::view_model::{ComputedBar, PlacedSegment};
 
 pub mod view;
 pub mod view_model;
+
+/// Where `segment` is on its bar.
+fn rect_of(segment: &PlacedSegment) -> Rect {
+    Rect {
+        x: segment.x,
+        y: segment.y,
+        width: segment.width,
+        height: segment.height,
+    }
+}
 
 #[cfg(test)]
 mod tests;
@@ -50,29 +60,25 @@ pub enum Request {
     },
     /// Run what `action` does where the pointer is ([`BarScreen::pointer_action`]).
     Pointer(PointerAction),
-    /// Open a tooltip with `lines` under `bar`'s columns `anchor_x..anchor_right`, then
-    /// tell [`BarScreen::tooltip_opened`].
+    /// Open a tooltip with `lines` off `bar`'s segment at `anchor`, then tell
+    /// [`BarScreen::tooltip_opened`].
     OpenTooltip {
         /// The bar.
         bar: BarId,
         /// Its lines.
         lines: Vec<String>,
-        /// The segment's left edge.
-        anchor_x: f64,
-        /// The segment's right edge.
-        anchor_right: f64,
+        /// The segment.
+        anchor: Rect,
     },
-    /// Open a menu of `items` under `bar`'s columns `anchor_x..anchor_right`, then tell
+    /// Open a menu of `items` off `bar`'s segment at `anchor`, then tell
     /// [`BarScreen::menu_opened`].
     OpenMenu {
         /// The bar.
         bar: BarId,
         /// Its items.
         items: Vec<SubmenuItemConfig>,
-        /// The segment's left edge.
-        anchor_x: f64,
-        /// The segment's right edge.
-        anchor_right: f64,
+        /// The segment.
+        anchor: Rect,
     },
     /// Paint the shown tooltip; log `failure` if it fails.
     PaintTooltip {
@@ -146,12 +152,16 @@ struct PointerState {
     tooltip_due: Option<(Instant, BarId, (usize, usize))>,
 }
 
-/// A bar the compositor sized: its logical width and where its segments landed.
+/// A bar the compositor sized: its logical length along its edge (the width of a top or
+/// bottom bar, the height of a side one) and where its segments landed.
 #[derive(Debug)]
 struct BarView {
     id: BarId,
-    width: u32,
+    length: u32,
     computed: Option<ComputedBar>,
+    /// A side bar's width from its first layout, kept so it does not resize (and the
+    /// compositor re-tile its windows) whenever a label changes.
+    side_width: Option<f64>,
 }
 
 /// The bar's state.
@@ -187,9 +197,9 @@ impl BarScreen {
         &self.spec
     }
 
-    /// The logical width of `bar`, once the compositor sized it.
-    pub fn width(&self, bar: BarId) -> Option<u32> {
-        self.view(bar).map(|v| v.width)
+    /// The logical length of `bar` along its edge, once the compositor sized it.
+    pub fn length(&self, bar: BarId) -> Option<u32> {
+        self.view(bar).map(|v| v.length)
     }
 
     /// Whether `bar` was painted.
@@ -210,9 +220,17 @@ impl BarScreen {
         }
     }
 
+    /// The width `bar` keeps down a side when the config sets none: its first layout's.
+    pub fn side_width(&self, bar: BarId) -> Option<f64> {
+        self.view(bar)?.side_width
+    }
+
     /// `bar` was laid out as `computed` to be painted.
     pub fn laid_out(&mut self, bar: BarId, computed: ComputedBar) {
         if let Some(view) = self.bars.iter_mut().find(|b| b.id == bar) {
+            if computed.vertical && view.side_width.is_none() {
+                view.side_width = Some(f64::from(computed.width));
+            }
             view.computed = Some(computed);
         }
     }
@@ -261,13 +279,20 @@ impl BarScreen {
     pub fn handle(&mut self, event: Event, now: Instant) -> Vec<Request> {
         let mut out = Vec::new();
         match event {
-            Event::Configure { bar, width } => {
+            Event::Configure { bar, width, height } => {
+                let length = if self.spec.placement.edge.is_vertical() {
+                    height
+                } else {
+                    width
+                }
+                .max(1);
                 match self.bars.iter_mut().find(|b| b.id == bar) {
-                    Some(view) => view.width = width,
+                    Some(view) => view.length = length,
                     None => self.bars.push(BarView {
                         id: bar,
-                        width,
+                        length,
                         computed: None,
+                        side_width: None,
                     }),
                 }
                 out.push(Request::Paint {
@@ -409,20 +434,14 @@ impl BarScreen {
             let submenu =
                 view_model::segment_coords_at(computed, x, y).and_then(|(island_idx, seg_idx)| {
                     let seg = &computed.islands[island_idx].segments[seg_idx];
-                    (!seg.submenu.is_empty())
-                        .then(|| (seg.submenu.clone(), seg.x, seg.x + seg.width))
+                    (!seg.submenu.is_empty()).then(|| (seg.submenu.clone(), rect_of(seg)))
                 });
-            if let Some((items, anchor_x, anchor_right)) = submenu {
+            if let Some((items, anchor)) = submenu {
                 if self.menu.is_some() {
                     self.close_menu(&mut out);
                 } else {
                     self.hide_tooltip(&mut out);
-                    out.push(Request::OpenMenu {
-                        bar,
-                        items,
-                        anchor_x,
-                        anchor_right,
-                    });
+                    out.push(Request::OpenMenu { bar, items, anchor });
                 }
                 return out;
             }
@@ -446,10 +465,10 @@ impl BarScreen {
         if self.menu.is_some() || self.pointer.active_bar != Some(bar) {
             return Vec::new();
         }
-        let Some((text, anchor_x, anchor_right)) = self
+        let Some((text, anchor)) = self
             .computed(bar)
             .and_then(|c| c.islands.get(island_idx)?.segments.get(seg_idx))
-            .and_then(|seg| Some((seg.tooltip.clone()?, seg.x, seg.x + seg.width)))
+            .and_then(|seg| Some((seg.tooltip.clone()?, rect_of(seg))))
         else {
             return Vec::new();
         };
@@ -457,12 +476,7 @@ impl BarScreen {
         if lines.is_empty() {
             return Vec::new();
         }
-        vec![Request::OpenTooltip {
-            bar,
-            lines,
-            anchor_x,
-            anchor_right,
-        }]
+        vec![Request::OpenTooltip { bar, lines, anchor }]
     }
 
     /// Takes in what the modules posted; whether anything visible changed. A script's

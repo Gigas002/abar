@@ -1,5 +1,7 @@
 use clap::Parser;
 
+use abar_core::{BarEdge, BarLayer};
+
 use crate::cli::Cli;
 use crate::config::Config;
 use crate::settings::Settings;
@@ -158,4 +160,60 @@ fn resolve_falls_back_to_text_for_missing_icon() {
         "should fall back to text"
     );
     assert_eq!(seg.label, "mymod");
+}
+
+fn placed(base: &str) -> Result<Settings, crate::error::Error> {
+    let cfg: Config = toml::from_str(&format!(
+        "[base]\nfont_name = \"F\"\n{base}\n[layout]\nleft = []\ncenter = []\nright = []\n"
+    ))
+    .unwrap();
+    let theme = Theme::parse_str("").unwrap();
+    let cli = Cli::try_parse_from(["abar"]).unwrap();
+    Settings::resolve(&cli, cfg, theme)
+}
+
+#[test]
+fn the_bar_is_at_the_top_in_the_top_layer_by_default() {
+    let placement = placed("").unwrap().bar.placement;
+    assert_eq!(placement.edge, BarEdge::Top);
+    assert_eq!(placement.layer, BarLayer::Top);
+    assert_eq!(placement.width, None);
+}
+
+#[test]
+fn position_layer_and_width_place_the_bar() {
+    let placement = placed("position = \"Left\"\nlayer = \"overlay\"\nwidth = 40")
+        .unwrap()
+        .bar
+        .placement;
+    assert_eq!(placement.edge, BarEdge::Left);
+    assert_eq!(placement.layer, BarLayer::Overlay);
+    assert_eq!(placement.width, Some(40.0));
+    let bottom = placed("position = \"bottom\"\nlayer = \"background\"\nwidth = 40")
+        .unwrap()
+        .bar
+        .placement;
+    assert_eq!(bottom.edge, BarEdge::Bottom);
+    assert_eq!(bottom.layer, BarLayer::Background);
+    assert_eq!(
+        bottom.width, None,
+        "a top or bottom bar's height follows its islands"
+    );
+}
+
+#[test]
+fn bad_placements_say_what_is_wrong() {
+    let err = |base| placed(base).unwrap_err().to_string();
+    assert_eq!(
+        err("position = \"middle\""),
+        "position must be top, bottom, left or right, not \"middle\""
+    );
+    assert_eq!(
+        err("layer = \"under\""),
+        "layer must be background, bottom, top or overlay, not \"under\""
+    );
+    assert_eq!(
+        err("position = \"right\"\nwidth = 0"),
+        "width must be a positive number of pixels, up to 4096, not 0"
+    );
 }

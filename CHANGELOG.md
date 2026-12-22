@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- `[base]` `position`: the bar at the `top` (default), `bottom`, `left` or
+  `right` edge. A left or right bar stacks its regions, islands and modules top
+  to bottom and is `width` wide, or as wide as its widest island when it is
+  first drawn (it keeps that width as labels change); a label wider than the
+  bar ends in "…". Tooltips and menus open away from the bar's edge.
+- `[base]` `layer`: the layer-shell layer, `background`, `bottom`, `top`
+  (default) or `overlay`.
+
 ### Changed
 
 - The crates moved into `crates/`, each in the folder of its name.
