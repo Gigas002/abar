@@ -1,7 +1,7 @@
 //! The bar's background work while it runs: the modules' scripts and the clock, posting
-//! to the [`Mailbox`](crate::modules::Mailbox), and a quit request on `SIGTERM`, `SIGINT`
+//! to the [`crate::modules::Mailbox`], and a quit request on `SIGTERM`, `SIGINT`
 //! or `SIGHUP`. Scripts run only for modules on the bar, and stop when
-//! [`Tasks`](crate::tasks::Tasks) is dropped.
+//! [`crate::tasks::Tasks`] is dropped.
 
 use std::sync::Arc;
 
