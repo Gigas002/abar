@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Dependencies updated to their latest releases.
+
 ## [0.4.0] — 22.12.2026
 
 ### Added
